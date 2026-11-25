@@ -84,9 +84,9 @@ test("a few Han characters in a long English body do not make it Chinese", () =>
   assert.equal(looksZh("Hello 世界"), true);
 });
 
-test("displayTag maps slash tags to clean labels, hides internal filter tags, and keeps ordinary tags", () => {
-  assert.equal(displayTag("开源/仓库"), "开源");
-  assert.equal(displayTag("部署/工程"), "工程部署");
-  assert.equal(displayTag("非AI/通用工具"), null);
-  assert.equal(displayTag("OpenAI"), "OpenAI");
+test("displayTag maps slash tags to clean labels and keeps ordinary tags", () => {
+  assert.equal(displayTag("评测/上手"), "评测");
+  assert.equal(displayTag("认证/政策"), "认证政策");
+  assert.equal(displayTag("新机发布"), "新机发布");
+  assert.equal(displayTag("Ulefone"), "Ulefone");
 });

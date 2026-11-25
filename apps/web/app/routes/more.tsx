@@ -1,19 +1,17 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { Link, useRouteLoaderData } from "react-router";
+import type { ReactNode } from "react";
+import { Link } from "react-router";
 import { POLICY, SITE } from "@aihot/site";
-import type { loader as rootLoader } from "../root";
-import { useChangelogDot } from "../components/shell/Sidebar";
 import { PhoneBar } from "../components/shell/PhoneBar";
 import { topicsInNav } from "../components/shell/nav";
 import type { Screen } from "../components/shell/screens";
 import { edgeTtl } from "../lib/api.server";
 import { webModules } from "../site-modules";
 import { pageMeta } from "../lib/seo";
-import { setFontPreference, useFontPreference, useStarred } from "../lib/local-state";
+import { setFontPreference, useFontPreference } from "../lib/local-state";
 import { Select } from "../components/ui/Controls";
 import { ThemeSwitch } from "../components/shell/ThemeSwitch";
 import { Filings } from "../components/shell/Filings";
-import { IconBookmark, IconChevronRight, IconGrid, IconHeart, IconMessage, IconMoon, IconPlug, IconSparkles } from "../components/icons";
+import { IconChevronRight, IconChart, IconGrid, IconHeart, IconMoon, IconPlug } from "../components/icons";
 
 export const handle: Screen = { tab: "me", name: "我的" };
 
@@ -38,6 +36,7 @@ const agentWays = () => [...webModules().flatMap((m) => m.agentWays ?? []), "MCP
 const tools = (): Row[] => [
   ...webModules().flatMap((m) => m.tools ?? []),
   ...(topicsInNav ? [{ to: "/topics", label: "主题", icon: <IconGrid size={20} /> }] : []),
+  { to: "/specs", label: "参数表", icon: <IconChart size={20} /> },
   { to: "/agent", label: "Agent 接入", icon: <IconPlug size={20} />, detail: agentWays().slice(0, 3).join(" · ") },
 ];
 
@@ -67,13 +66,7 @@ function RowLink({ row, dot = false }: { row: Row; dot?: boolean }) {
 }
 
 export default function MorePage() {
-  const root = useRouteLoaderData<typeof rootLoader>("root");
-  const changelogDot = useChangelogDot(root?.changelogVersion ?? null);
-  const starred = useStarred();
   const font = useFontPreference();
-  // The count is this browser's: shown once the page runs here, never in the shared server copy.
-  const [here, setHere] = useState(false);
-  useEffect(() => setHere(true), []);
   const Account = webModules().find((m) => m.account)?.account;
   return (
     <div className="mx-auto max-w-[var(--page-max-reading)] pb-8">
@@ -82,7 +75,6 @@ export default function MorePage() {
       <div className="wide:grid wide:grid-cols-2 wide:items-start wide:gap-x-4 2xl:grid-cols-3">
         <Group>
           {Account && <Account place="me" />}
-          <RowLink row={{ to: "/starred", label: "收藏", icon: <IconBookmark size={20} />, detail: here && starred.length > 0 ? <span className="num">{starred.length}</span> : undefined }} />
           <li className="flex min-h-[56px] items-center gap-3 px-4 text-ui-body-lg font-medium text-ink">
             <span className="text-ink-3">
               <IconMoon size={20} />
@@ -106,8 +98,6 @@ export default function MorePage() {
         </Group>
         <Group title="关于">
           <RowLink row={{ to: "/about", label: `关于 ${SITE.name}`, icon: <IconHeart size={20} /> }} />
-          <RowLink row={{ to: "/changelog", label: "更新日志", icon: <IconSparkles size={20} /> }} dot={changelogDot} />
-          <RowLink row={{ to: "/feedback", label: "意见反馈", icon: <IconMessage size={20} /> }} />
         </Group>
       </div>
       <div className="mt-6 flex flex-wrap justify-center gap-x-4 gap-y-1 text-ui-caption leading-[2] text-ink-4">

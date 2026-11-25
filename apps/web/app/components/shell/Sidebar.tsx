@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Link, useLocation } from "react-router";
 import { IntentLink } from "../ui/IntentLink";
 import { useContainedScroll } from "../ui/Page";
@@ -80,8 +80,52 @@ function Rail({ dot }: { dot: boolean }) {
   );
 }
 
+const WIDTH_KEY = "aihot:sidebar-width";
+const WIDTH_MIN = 140;
+const WIDTH_MAX = 360;
+const WIDTH_DEFAULT = 180;
+const clampWidth = (w: number) => Math.min(WIDTH_MAX, Math.max(WIDTH_MIN, Math.round(w)));
+
+/** The full sidebar's width, dragged by its right edge and kept in this browser. */
+function useSidebarWidth() {
+  const [width, setWidth] = useState(WIDTH_DEFAULT);
+  useEffect(() => {
+    try {
+      const saved = Number(window.localStorage.getItem(WIDTH_KEY));
+      if (saved) setWidth(clampWidth(saved));
+    } catch {}
+  }, []);
+  const startDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    const startX = event.clientX;
+    const startWidth = width;
+    let last = startWidth;
+    const move = (e: PointerEvent) => {
+      last = clampWidth(startWidth + e.clientX - startX);
+      setWidth(last);
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      document.body.style.removeProperty("cursor");
+      document.body.style.removeProperty("user-select");
+      try { window.localStorage.setItem(WIDTH_KEY, String(last)); } catch {}
+    };
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+  const reset = () => {
+    setWidth(WIDTH_DEFAULT);
+    try { window.localStorage.removeItem(WIDTH_KEY); } catch {}
+  };
+  return { width, startDrag, reset };
+}
+
 export function Sidebar({ changelogVersion }: { changelogVersion: string | null }) {
   const dot = useChangelogDot(changelogVersion);
+  const { width, startDrag, reset } = useSidebarWidth();
   const { pathname } = useLocation();
   const [columnRef, columnOverscroll] = useContainedScroll<HTMLElement>();
   const [navRef, navOverscroll] = useContainedScroll<HTMLElement>();
@@ -91,8 +135,17 @@ export function Sidebar({ changelogVersion }: { changelogVersion: string | null 
   return (
     <>
       <Rail dot={dot} />
-      <aside ref={columnRef} className={`scrollbar-thin sticky top-0 hidden h-dvh w-[180px] shrink-0 flex-col border-r border-line bg-sidebar px-3 pb-[max(14px,env(safe-area-inset-bottom))] pt-6 wide:flex short:overflow-y-auto ${columnOverscroll}`}>
-        <Link to="/" className="mb-4 flex h-[50px] shrink-0 items-center px-1 text-ink" aria-label={`${SITE.name} 首页`}>
+      <aside ref={columnRef} style={{ width }} className={`scrollbar-thin sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-line bg-sidebar px-3 pb-[max(14px,env(safe-area-inset-bottom))] pt-4 wide:flex short:overflow-y-auto ${columnOverscroll}`}>
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="拖动调整侧栏宽度，双击恢复默认"
+          title="拖动调整宽度，双击恢复默认"
+          onPointerDown={startDrag}
+          onDoubleClick={reset}
+          className="absolute -right-1 top-0 z-20 h-full w-2 cursor-col-resize transition-colors hover:bg-accent/30"
+        />
+        <Link to="/" data-hub-hide className="mb-2 flex h-[50px] shrink-0 items-center px-1 text-ink" aria-label={`${SITE.name} 首页`}>
           <Wordmark size={26} />
         </Link>
         <nav ref={navRef} className={`scrollbar-thin -mx-1 flex-1 overflow-y-auto px-1 short:flex-none short:overflow-visible ${navOverscroll}`} aria-label="主导航">
@@ -114,7 +167,7 @@ export function Sidebar({ changelogVersion }: { changelogVersion: string | null 
         <div className="mt-2 space-y-2.5 px-1 pt-1">
           {Account && <Account place="sidebar" />}
           {/* GitHub shrinks to its mark beside the theme switch, so the foot is two rows rather than three stacked pills. */}
-          <div className="mx-1 flex items-center gap-2">
+          <div data-hub-hide className="mx-1 flex items-center gap-2">
             {SITE.github && (
               <a
                 href={SITE.github}

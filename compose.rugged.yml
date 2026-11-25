@@ -1,0 +1,34 @@
+# 三防竞品情报站在宿主机上的部署：独立的项目名、镜像名和数据卷，网页只开在本机端口，由中台的 Caddy 对外提供 HTTPS。
+#   docker compose -f docker-compose.yml -f compose.rugged.yml up -d --build
+# .env 里设 PORT=127.0.0.1:18090、SITE_URL=https://192.168.40.3:8444、TRUST_PROXY=true。
+name: rugged-intel
+
+services:
+  setup:
+    image: rugged-intel-app
+  api:
+    image: rugged-intel-app
+  worker:
+    image: rugged-intel-app
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+  # 把模型调用转给本机的 hy4 网关（资讯站在用的那两个，只听 127.0.0.1），不开宿主机端口，只有 worker 能连。
+  # 在 .env 里设 LLM_BASE_URL=http://hy4-shim:8080/v1、LLM_API_KEY=<HY4_SHIM_TOKEN>、LLM_MODEL=hy4flash-free。
+  hy4-shim:
+    image: node:24-trixie-slim
+    restart: unless-stopped
+    command: ["node", "/shim/server.mjs"]
+    read_only: true
+    volumes:
+      - ./deploy/hy4-shim:/shim:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      SHIM_TOKEN: ${HY4_SHIM_TOKEN:-}
+      SHIM_CONCURRENCY: ${HY4_SHIM_CONCURRENCY:-5}
+      HY4_GLOBAL_URL: http://host.docker.internal:37868/v1/chat/completions
+      HY4_GLOBAL_KEY: ${HY4_GLOBAL_KEY:-}
+      HY4_CN_URL: http://host.docker.internal:37869/v1/chat/completions
+      HY4_CN_KEY: ${HY4_CN_KEY:-}
+  web:
+    image: rugged-intel-app

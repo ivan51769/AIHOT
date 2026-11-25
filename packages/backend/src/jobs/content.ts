@@ -202,7 +202,8 @@ async function afterFailure(articleId: string, revision: number, error: unknown)
 }
 
 export async function registerContentJobs(boss: PgBoss) {
-  await work(boss, QUEUES.analyze, { localConcurrency: 6, pollingIntervalSeconds: 2 }, ({ articleId, attemptTag }) => processArticle(articleId, { attemptTag }));
+  const analyzeConcurrency = Math.max(1, Number(process.env.ANALYZE_CONCURRENCY) || 6);
+  await work(boss, QUEUES.analyze, { localConcurrency: analyzeConcurrency, pollingIntervalSeconds: 2 }, ({ articleId, attemptTag }) => processArticle(articleId, { attemptTag }));
 }
 
 /**

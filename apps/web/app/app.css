@@ -258,6 +258,67 @@
   --selection: rgba(18, 204, 216, 0.22);
 }
 
+/* Framed by the enterprise hub (EMBED_BOOT_SCRIPT): the hub's palette, font and tighter corners. */
+[data-embed="hub"] {
+  --font-sans: "Microsoft YaHei", "Microsoft YaHei UI", "Segoe UI", sans-serif;
+  --radius-mark: 4px;
+  --radius-control: 6px;
+  --radius-tile: 6px;
+  --radius-card: 8px;
+  --radius-panel: 8px;
+  --radius-sheet: 8px;
+  --bg: #f5f3ef;
+  --bg-sunk: #f3eee5;
+  --bg-muted: #ebe5da;
+  --surface: #ffffff;
+  --surface-2: #faf8f4;
+  --raised: #ffffff;
+  --sidebar: #ffffff;
+  --daybar: #f3eee5;
+  --ink: #27251f;
+  --ink-2: #3a372f;
+  --ink-3: #6d665b;
+  --ink-4: #7a7367;
+  --line: #dfd8cc;
+  --line-strong: #d2c9bb;
+  --line-soft: #ebe5da;
+  --accent: #a84c00;
+  --accent-ink: #8f4100;
+  --accent-soft: rgba(168, 76, 0, 0.08);
+  --accent-softer: #fff1db;
+  --accent-contrast: #ffffff;
+  --selection: rgba(255, 123, 0, 0.18);
+}
+
+[data-embed="hub"][data-theme="dark"] {
+  --bg: #171715;
+  --bg-sunk: #1d1d1a;
+  --bg-muted: #2d2c27;
+  --surface: #232320;
+  --surface-2: #2d2c27;
+  --raised: #2d2c27;
+  --sidebar: #1d1d1a;
+  --daybar: #1d1d1a;
+  --ink: #f2eee5;
+  --ink-2: #ddd7cb;
+  --ink-3: #bbb2a2;
+  --ink-4: #a39a8a;
+  --line: #454136;
+  --line-strong: #555046;
+  --line-soft: #34322b;
+  --accent: #ffb15b;
+  --accent-ink: #ffc27e;
+  --accent-soft: rgba(255, 177, 91, 0.12);
+  --accent-softer: #3b2f1d;
+  --accent-contrast: #171715;
+  --selection: rgba(255, 177, 91, 0.22);
+}
+
+/* The hub's panel already names the page and switches the theme. */
+[data-embed="hub"] [data-hub-hide] {
+  display: none !important;
+}
+
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;

@@ -537,3 +537,24 @@ export interface TopicPage {
   pageCount: number;
   pageSize: number;
 }
+
+/** /api/site/specs: device specs the model read out of listed articles (the /specs table). */
+export const SPEC_FIELDS = [
+  "status", "chip", "display", "ram", "virtualRam", "storage", "battery", "charging", "camera", "thermal",
+  "headphoneJack", "protection", "features", "body", "os", "price",
+] as const;
+export type SpecField = (typeof SPEC_FIELDS)[number];
+
+export interface SpecRow {
+  brand: string;
+  model: string;
+  kind: "手机" | "平板";
+  status: string;
+  fields: Partial<Record<SpecField, string>>;
+  source: { articleId: string; title: string; date?: string };
+}
+
+export interface SpecsResponse {
+  devices: SpecRow[];
+  updatedAt: string | null;
+}

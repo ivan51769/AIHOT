@@ -18,7 +18,6 @@ import { ScoreLabel, shownScore } from "../components/ui/Score";
 import { PillTabs } from "../components/ui/Tabs";
 import { ArticleLayout, RailSection, useContainedScroll } from "../components/ui/Page";
 import { Menu, MenuItem } from "../components/ui/Menu";
-import { StarButton } from "../features/feed/parts";
 import { GroupButton, GroupSources } from "../features/feed/ReadingGroup";
 import { StoryFollowups } from "../features/item/StoryFollowups";
 import { MediaGallery } from "../features/item/MediaGallery";
@@ -422,7 +421,6 @@ function ItemView({ item, followups }: Loaded) {
   const actions = (
     <div className="flex items-center gap-1">
       {originalLink("flex-1 touch:h-11")}
-      <StarButton item={item} className="size-8 touch:size-11" />
       {moreMenu}
     </div>
   );
@@ -538,7 +536,6 @@ function ItemView({ item, followups }: Loaded) {
               </button>
             )}
             {originalLink("touch:h-11")}
-            <StarButton item={item} className="size-8 touch:size-11" />
             {moreMenu}
           </div>
         </div>
