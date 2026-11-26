@@ -563,9 +563,9 @@ function ItemView({ item, followups }: Loaded) {
           {!isPost && item.originalTitle && <p className="mt-2.5 text-ui-body-sm leading-relaxed text-ink-4">{item.originalTitle}</p>}
 
           {item.summary && (!isPost || item.summary.replace(/\s+/g, " ").trim() !== item.title) && (
-            <section className={isPost ? "mt-4" : "mt-7 xl:mt-8"}>
+            <section className={isPost ? "mt-3" : "mt-5 xl:mt-6"}>
               <div className="mb-2 text-ui-caption font-semibold text-accent">{summaryOnly ? "摘要" : "AI 导读"}</div>
-              <p className="text-ui-heading-sm leading-[1.7] text-ink xl:text-ui-heading xl:leading-[1.7]"><MentionText runs={summaryRuns} /></p>
+              <p className="text-ui-heading-sm leading-[1.6] text-ink xl:text-ui-heading xl:leading-[1.6]"><MentionText runs={summaryRuns} /></p>
             </section>
           )}
 
@@ -595,8 +595,8 @@ function ItemView({ item, followups }: Loaded) {
           {summaryOnly && <p className="mt-7 rounded-control bg-bg-sunk px-4 py-3 text-ui-label-lg leading-relaxed text-ink-3">本站只提供摘要与原文链接。</p>}
 
           {item.body && bodyHtml && (
-            <section className="mt-9 border-t border-line pt-4 xl:mt-10">
-              <div className="mb-6 flex items-center justify-between gap-3">
+            <section className="mt-6 border-t border-line pt-3 xl:mt-7">
+              <div className="mb-4 flex items-center justify-between gap-3">
                 <span className="text-ui-caption text-ink-4">{bodyLabel}</span>
                 {hasTranslation && (
                   <PillTabs
@@ -621,7 +621,7 @@ function ItemView({ item, followups }: Loaded) {
           {isX && item.x!.media.length > 0 && <MediaGallery media={item.x!.media} postUrl={item.links.original} />}
           {isX && item.x!.quoted?.html && <QuotedPost quoted={item.x!.quoted} original={lang === "original"} />}
 
-          <p className="mt-8 text-ui-label text-ink-4">
+          <p className="mt-6 text-ui-label text-ink-4">
             来源：
             <a href={item.links.original} target="_blank" rel="noopener noreferrer" className="text-ink-3 hover:text-accent">
               {isX ? item.x!.authorName : item.source.name}

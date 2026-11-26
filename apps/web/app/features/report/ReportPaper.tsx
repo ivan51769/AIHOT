@@ -280,7 +280,7 @@ function Overview({ text }: { text: string }) {
   return (
     <section aria-label="本期导读" className="border-b border-line py-7 @[880px]:py-9">
       <Kicker>本期导读</Kicker>
-      <p className="mt-4 max-w-[46em] text-ui-body-xl leading-[1.9] text-ink-2 @[560px]:text-justify @[880px]:text-ui-subheading"><Prose slot="overview" text={text} /></p>
+      <p className="mt-4 text-ui-body-xl leading-[1.7] text-ink-2 @[560px]:text-justify @[880px]:text-ui-subheading"><Prose slot="overview" text={text} /></p>
     </section>
   );
 }
@@ -398,7 +398,7 @@ function QuietFront({ lead }: { lead: NonNullable<ReportDetail["lead"]> }) {
       <h2 className="text-ui-title-6 font-black leading-[1.28] tracking-[-0.03em] text-ink [text-wrap:balance] @[520px]:text-ui-display-4 @[1040px]:text-ui-display-7 @[1040px]:leading-[1.22]">
         {lead.title}
       </h2>
-      {lead.leadParagraph && <p className="mt-6 max-w-[46em] text-ui-body-xl leading-[1.9] text-ink-2 @[880px]:mt-7 @[880px]:text-ui-subheading">{lead.leadParagraph}</p>}
+      {lead.leadParagraph && <p className="mt-4 text-ui-body-xl leading-[1.7] text-ink-2 @[880px]:mt-5 @[880px]:text-ui-subheading">{lead.leadParagraph}</p>}
     </section>
   );
 }
