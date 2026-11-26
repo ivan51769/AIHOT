@@ -26,6 +26,14 @@ export function listedCondition(now: Date) {
 }
 
 /**
+ * Public but turned away by the editors' relevance pass: never in the pool and never scored, yet proof
+ * that judging ran over it.
+ */
+export function blockedCondition() {
+  return sql`p.visibility = 'public' AND EXISTS (SELECT 1 FROM analyses an WHERE an.id = p.analysis_id AND an.relevance = 'block')`;
+}
+
+/**
  * Browsing 全部动态 on every exit (web list, v1 / MCP / Agent, the all RSS): listed and scoring at least
  * the industry's browse floor; searches reach every listed item. An unscored item (the model declined to score it) stays, as it does in the pool.
  */

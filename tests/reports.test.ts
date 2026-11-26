@@ -10,7 +10,7 @@ import { stopBoss } from "@aihot/backend/jobs/queue";
 import { publishArticle } from "@aihot/backend/publication/publish";
 import { loadReport } from "@aihot/backend/publication/reports";
 import { composeDaily, dueDaily, dueMonthly, dueWeekly } from "@aihot/backend/reports/compose";
-import { SITE } from "@aihot/site";
+import { REPORTS, SITE } from "@aihot/site";
 
 const T = tag();
 const SOURCE = `test-reports-${T}`;
@@ -36,6 +36,26 @@ test("a daily with nothing judged in its window is refused, not published as a q
   await assert.rejects(composeDaily(date), /nothing judged/);
   const [row] = await sql`SELECT 1 FROM reports WHERE kind = 'daily' AND key = ${date}`;
   assert.equal(row, undefined);
+});
+
+test("a daily whose window holds only reports judged off-topic is published as a quiet day", async () => {
+  const date = "2097-03-10";
+  const source = `${SOURCE}-quiet`;
+  await sql`INSERT INTO sources (id, name, kind, tier, participation_mode, next_fetch_at) VALUES (${source}, 'Reports quiet', 'rss', 'T1', 'editorial', '2100-01-01')`;
+  const at = editionAt("daily", date, -3600);
+  const { articleId } = await upsertMaterial({ sourceId: source, url: `https://example.com/${T}-quiet`, title: `Q ${T}`, bodyText: "b", bodyHtml: "<p>b</p>", bodyStatus: "ok", via: "fetch", publishedAt: at, discoveredAt: at });
+  await sql`INSERT INTO analyses (article_id, input_revision, origin, relevance, title_zh, summary_zh, score, selected)
+            VALUES (${articleId}, 1, 'model', 'block', '', '', null, false)`;
+  await publishArticle(articleId, { releasedAt: at });
+  const [pub] = await sql<{ visibility: string; eligible: boolean; backfill: boolean; timeline_at: Date }[]>`
+    SELECT visibility, eligible, backfill, timeline_at FROM publications WHERE article_id = ${articleId}`;
+  assert.deepEqual([pub!.visibility, pub!.eligible, pub!.backfill], ["public", false, false], `publication ${JSON.stringify(pub)}`);
+  await composeDaily(date);
+  const [row] = await sql<{ content: { lead: { title: string }; leadItemId: string | null; sections: unknown[] } }[]>`
+    SELECT content FROM reports WHERE kind = 'daily' AND key = ${date}`;
+  assert.equal(row?.content.lead.title, REPORTS.quiet.title);
+  assert.equal(row?.content.leadItemId, null);
+  assert.deepEqual(row?.content.sections, []);
 });
 
 test("a weekly that froze no summaries shows the articles' public summaries", async () => {

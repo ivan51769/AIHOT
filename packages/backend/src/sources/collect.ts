@@ -22,6 +22,28 @@ import { readsWhole, usePace } from "./uses.ts";
 import { pageFetchable } from "../content/extract.ts";
 import { fetchArticleCover, hasPicture, type Cover } from "../content/cover.ts";
 
+/**
+ * A failure as stored on the run and the source: its message, then its causes. Transport failures all
+ * read "fetch failed"; the reason (a connect timeout, a refused or reset connection) is in the cause.
+ * The message stays first: source health recognises transient failures by how the text starts.
+ * PostgreSQL causes are left out, as their messages may carry row values (see logError).
+ */
+export function failureText(error: unknown): string {
+  if (!(error instanceof Error)) return String(error);
+  const parts = [error.message];
+  let cause: unknown = error.cause;
+  for (let depth = 0; cause instanceof Error && depth < 3; depth++, cause = cause.cause) {
+    if (cause.name === "PostgresError" || cause.constructor.name === "DatabaseError") break;
+    const code = (cause as Error & { code?: unknown }).code;
+    const nested = cause instanceof AggregateError
+      ? [...new Set(cause.errors.map((e) => (e as { code?: unknown })?.code).filter((c): c is string => typeof c === "string"))].join(", ")
+      : "";
+    const text = [typeof code === "string" ? code : "", cause.message, nested].filter(Boolean).join(": ");
+    if (text && !parts.includes(text)) parts.push(text);
+  }
+  return parts.join(" <- ");
+}
+
 export interface CollectResult {
   sourceId: string;
   status: "ok" | "failed" | "skipped";
@@ -438,7 +460,7 @@ export async function collectSource(sourceId: string, opts: { force?: boolean; x
         error = 'worker stopped before collection completed' WHERE id = ${run!.id} AND status = 'running'`;
       throw error;
     }
-    const message = String(error instanceof Error ? error.message : error).slice(0, 1000);
+    const message = failureText(error).slice(0, 1000);
     await sql.begin(tx => recordFetch(tx, sourceId, run!.id, { found, created, detail: null, error: message, budget: error instanceof BudgetExceededError }));
     return { sourceId, status: "failed", found, created, revised, error: message };
   }
@@ -539,7 +561,7 @@ export async function collectXShard(key: string, sourceIds: string[]): Promise<{
         WHERE id IN ${sql([...runs.values()])} AND status = 'running'`;
       throw error;
     }
-    const message = String(error instanceof Error ? error.message : error).slice(0, 1000);
+    const message = failureText(error).slice(0, 1000);
     const budget = error instanceof BudgetExceededError;
     await sql.begin(async tx => {
       for (const m of members) {

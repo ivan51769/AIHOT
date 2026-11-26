@@ -14,7 +14,7 @@ import { sql } from "../db.ts";
 import { currentSignals } from "../events/hot.ts";
 import { pickRepresentative, representativePriority, REPRESENTATIVE_COLUMNS, type RepresentativeIdentity } from "../publication/representative.ts";
 import { factSources } from "../publication/coverage.ts";
-import { evidenceCondition, listedCondition, ownFactEvidenceCondition } from "../publication/scope.ts";
+import { blockedCondition, evidenceCondition, listedCondition, ownFactEvidenceCondition } from "../publication/scope.ts";
 
 export interface ReportSectionDef { key: string; label: string }
 
@@ -342,11 +342,15 @@ async function missedFacts(start: Date, end: Date): Promise<Array<{ key: string;
     .map(([key, members]) => ({ key, rows: members }));
 }
 
-/** The window's public reports the editors scored: none means judging did not run there, not a quiet day. */
+/**
+ * The window's public reports the editors judged: scored, or blocked as off-topic. None means judging did
+ * not run there, not a quiet day; a window holding only blocked reports is a quiet day.
+ */
 async function judgedReports(start: Date, end: Date): Promise<number> {
   const [row] = await sql<{ n: number }[]>`
     SELECT count(*)::int AS n FROM publications p
-    WHERE ${listedCondition(end)} AND p.score IS NOT NULL AND NOT p.backfill AND p.timeline_at >= ${start} AND p.timeline_at < ${end}`;
+    WHERE ((${listedCondition(end)} AND p.score IS NOT NULL) OR ${blockedCondition()})
+      AND NOT p.backfill AND p.timeline_at >= ${start} AND p.timeline_at < ${end}`;
   return row!.n;
 }
 
