@@ -65,7 +65,7 @@ export default function ModuleAdminLayout({ loaderData }: { loaderData: { name: 
           )}
         </div>
         <main className="min-w-0 flex-1 px-4 pb-10 pt-4 lg:px-8 lg:pt-6">
-          <div className="mx-auto max-w-[1180px]">
+          <div className="w-full">
             <Outlet />
           </div>
         </main>
