@@ -317,6 +317,12 @@
   display: none !important;
 }
 
+/* The spec table fills the hub's frame down to its edge: no page gap below it. */
+@media (min-width: 700px) {
+  [data-embed="hub"] #main:has([data-specs-page]) { padding-bottom: 0; }
+  [data-embed="hub"] [data-specs-page] { padding-bottom: 12px; }
+}
+
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;

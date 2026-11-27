@@ -190,8 +190,25 @@ export default function SpecsPage() {
     };
   }, [max]);
 
+  // Framed by the hub, the table reaches the bottom of the frame instead of stopping 11rem above the window edge.
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [fill, setFill] = useState<number | null>(null);
+  useEffect(() => {
+    const box = scrollRef.current;
+    if (max || !box || document.documentElement.dataset.embed !== "hub") { setFill(null); return; }
+    const fit = () => {
+      const page = box.closest("[data-specs-page]"), main = document.getElementById("main");
+      const below = (page ? page.getBoundingClientRect().bottom - box.getBoundingClientRect().bottom : 0)
+        + (main ? parseFloat(getComputedStyle(main).paddingBottom) || 0 : 0);
+      setFill(Math.max(240, Math.floor(window.innerHeight - box.getBoundingClientRect().top - window.scrollY - below)));
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [max, rows.length]);
+
   return (
-    <div className="pb-6">
+    <div className="pb-6" data-specs-page="">
       <PhoneBar back={{ to: "/more", label: "我的" }} title="参数表" />
       <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1 pt-2 lg:pt-0">
         <h1 data-page-title="" className="shrink-0 text-ui-heading-lg font-semibold leading-[1.3] text-ink">竞品机型参数表</h1>
@@ -230,7 +247,7 @@ export default function SpecsPage() {
         </button>
       </div>
 
-      <div className={`mt-2.5 overflow-auto rounded-card border border-line bg-surface ${max ? "min-h-0 flex-1" : "max-h-[calc(100dvh-11rem)]"}`}>
+      <div ref={scrollRef} style={!max && fill ? { maxHeight: fill } : undefined} className={`mt-2.5 overflow-auto rounded-card border border-line bg-surface ${max ? "min-h-0 flex-1" : "max-h-[calc(100dvh-11rem)]"}`}>
         <table className="w-full border-collapse text-left text-ui-label leading-[1.5]">
           <thead className="bg-bg-sunk text-ui-caption-lg text-ink-3">
             <tr>
