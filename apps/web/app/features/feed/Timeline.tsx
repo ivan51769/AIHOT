@@ -69,13 +69,13 @@ export function DayHeader({ day, today, count, collapsed, onToggle, aside, aside
         <div className="flex h-9 items-center gap-2 lg:hidden">{phoneRow}</div>
       )}
       {/* Desktop: date text shares the page's left edge, regardless of how many digits it has. */}
-      <div className="hidden h-11 items-center gap-3 lg:flex">
+      <div className="hidden h-8 items-center gap-2.5 touch:h-11 lg:flex">
         {onToggle ? (
-          <button type="button" onClick={onToggle} aria-expanded={!collapsed} className="whitespace-nowrap text-left text-ui-heading-sm font-semibold leading-6 text-ink">
+          <button type="button" onClick={onToggle} aria-expanded={!collapsed} className="whitespace-nowrap text-left text-ui-body-lg font-semibold leading-6 text-ink">
             {date}
           </button>
         ) : (
-          <time dateTime={day} className="whitespace-nowrap text-ui-heading-sm font-semibold leading-6 text-ink">{date}</time>
+          <time dateTime={day} className="whitespace-nowrap text-ui-body-lg font-semibold leading-6 text-ink">{date}</time>
         )}
         {onToggle ? (
           <button
@@ -115,13 +115,13 @@ export function TimelineSlot({ at, children, fresh = false, delay = 0, dataKey }
       style={fresh ? { animationDelay: `${delay}ms` } : undefined}
     >
       {/* Phones: the row without the rail (the item shows its time); a hairline between rows. */}
-      <div className="grid grid-cols-[minmax(0,1fr)] border-b border-line-soft py-3.5 group-last/slot:border-b-0 lg:grid-cols-[64px_22px_minmax(0,1fr)] lg:border-b-0 lg:py-0 lg:pb-3 lg:group-last/slot:pb-0">
-        <time dateTime={at} className="mono hidden text-ink-3 lg:block lg:pt-[17px] lg:text-ui-caption-lg lg:font-semibold lg:leading-6">
+      <div className="grid grid-cols-[minmax(0,1fr)] border-b border-line-soft py-3.5 group-last/slot:border-b-0 lg:grid-cols-[46px_18px_minmax(0,1fr)] lg:border-b-0 lg:py-0 lg:pb-2 lg:group-last/slot:pb-0">
+        <time dateTime={at} className="mono hidden text-ink-3 lg:block lg:pt-2 lg:text-ui-caption-lg lg:font-semibold lg:leading-6">
           {beijingTime(at)}
         </time>
         <span aria-hidden="true" className="relative hidden lg:block">
-          <span className="absolute -bottom-[41px] left-[10.5px] top-[29px] w-px bg-line-strong group-last/slot:hidden" />
-          <span className="absolute left-[7.5px] top-[25.5px] size-[7px] rounded-full bg-accent shadow-[0_0_0_4px_var(--bg)] transition-transform duration-300 group-hover/slot:scale-[1.15]" />
+          <span className="absolute -bottom-[30px] left-[8.5px] top-[20px] w-px bg-line-strong group-last/slot:hidden" />
+          <span className="absolute left-[5.5px] top-[16.5px] size-[7px] rounded-full bg-accent shadow-[0_0_0_4px_var(--bg)] transition-transform duration-300 group-hover/slot:scale-[1.15]" />
         </span>
         {children}
       </div>

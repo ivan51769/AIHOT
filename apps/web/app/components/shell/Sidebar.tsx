@@ -27,7 +27,7 @@ function SideLink({ item, dot, active }: { item: NavItem; dot: boolean; active: 
     <IntentLink
       to={item.to}
       aria-current={active ? "page" : undefined}
-      className={`flex h-10 items-center gap-2.5 rounded-control px-2.5 text-ui-body-sm transition-colors duration-150 touch:h-11 ${
+      className={`flex h-9 items-center gap-2 rounded-control px-2.5 text-ui-body-sm transition-colors duration-150 touch:h-11 ${
         active ? "bg-accent/10 font-semibold text-ink dark:bg-accent-soft" : "font-medium text-ink-3 hover:bg-bg-sunk hover:text-ink"
       }`}
     >
@@ -50,8 +50,8 @@ function Rail({ dot }: { dot: boolean }) {
   const { tab, home } = useScreen();
   const [railRef, railOverscroll] = useContainedScroll<HTMLElement>();
   return (
-    <aside ref={railRef} className={`scrollbar-thin sticky top-0 hidden h-dvh w-16 shrink-0 flex-col items-center border-r border-line bg-sidebar px-1.5 pb-[max(14px,env(safe-area-inset-bottom))] pt-5 lg:flex wide:hidden short:overflow-y-auto short:pt-3 ${railOverscroll}`}>
-      <Link to="/" className="mb-3 flex size-11 shrink-0 items-center justify-center text-accent short:mb-1" aria-label={`${SITE.name} 首页`}>
+    <aside ref={railRef} className={`scrollbar-thin sticky top-0 hidden h-dvh w-16 shrink-0 flex-col items-center border-r border-line bg-sidebar px-1.5 pb-[max(12px,env(safe-area-inset-bottom))] pt-3 lg:flex wide:hidden short:overflow-y-auto ${railOverscroll}`}>
+      <Link to="/" className="mb-2 flex size-11 shrink-0 items-center justify-center text-accent short:mb-1" aria-label={`${SITE.name} 首页`}>
         <RingMark className="size-7" />
       </Link>
       <nav className="flex w-full flex-col gap-1" aria-label="主导航">
@@ -63,7 +63,7 @@ function Rail({ dot }: { dot: boolean }) {
               key={t.key}
               to={t.to}
               aria-current={on ? "page" : undefined}
-              className={`relative flex h-14 shrink-0 flex-col items-center justify-center gap-[3px] rounded-control text-ui-caption-sm transition-colors duration-150 short:h-12 ${
+              className={`relative flex h-12 shrink-0 flex-col items-center justify-center gap-[3px] rounded-control text-ui-caption-sm transition-colors duration-150 ${
                 on ? "bg-accent/10 font-semibold text-ink dark:bg-accent-soft" : "font-medium text-ink-3 hover:bg-bg-sunk hover:text-ink"
               }`}
             >
@@ -135,7 +135,7 @@ export function Sidebar({ changelogVersion }: { changelogVersion: string | null 
   return (
     <>
       <Rail dot={dot} />
-      <aside ref={columnRef} style={{ width }} className={`scrollbar-thin sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-line bg-sidebar px-3 pb-[max(14px,env(safe-area-inset-bottom))] pt-4 wide:flex short:overflow-y-auto ${columnOverscroll}`}>
+      <aside ref={columnRef} style={{ width }} className={`scrollbar-thin sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-line bg-sidebar px-2.5 pb-[max(12px,env(safe-area-inset-bottom))] pt-3 wide:flex short:overflow-y-auto ${columnOverscroll}`}>
         <div
           role="separator"
           aria-orientation="vertical"
@@ -145,7 +145,7 @@ export function Sidebar({ changelogVersion }: { changelogVersion: string | null 
           onDoubleClick={reset}
           className="absolute -right-1 top-0 z-20 h-full w-2 cursor-col-resize transition-colors hover:bg-accent/30"
         />
-        <Link to="/" data-hub-hide className="mb-2 flex h-[50px] shrink-0 items-center px-1 text-ink" aria-label={`${SITE.name} 首页`}>
+        <Link to="/" data-hub-hide className="mb-1.5 flex h-11 shrink-0 items-center px-1 text-ink" aria-label={`${SITE.name} 首页`}>
           <Wordmark size={26} />
         </Link>
         <nav ref={navRef} className={`scrollbar-thin -mx-1 flex-1 overflow-y-auto px-1 short:flex-none short:overflow-visible ${navOverscroll}`} aria-label="主导航">
@@ -154,8 +154,8 @@ export function Sidebar({ changelogVersion }: { changelogVersion: string | null 
             const lit = activeSidebarItem(section.items, pathname);
             return (
               <div key={section.title}>
-                <div className="px-2.5 pb-1 pt-3.5 text-ui-caption-sm text-ink-4">{section.title}</div>
-                <div className="flex flex-col gap-1">
+                <div className="px-2.5 pb-1 pt-2.5 text-ui-caption-sm text-ink-4">{section.title}</div>
+                <div className="flex flex-col gap-0.5">
                   {section.items.map((item) => (
                     <SideLink key={item.to} item={item} dot={dot} active={item.to === lit?.to} />
                   ))}

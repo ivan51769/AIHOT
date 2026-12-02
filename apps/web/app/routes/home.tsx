@@ -45,10 +45,10 @@ export default function Home() {
       {/* Phones: the bar (精选 | 全部, filter, search), the filter in use, today's hot topics, the feed. */}
       <FeedBar base="/" category={filters.category} channel={filters.channel} />
       <ActiveFilters base="/" category={filters.category} channel={filters.channel} tag={filters.tag} />
-      <h1 className="sr-only lg:not-sr-only lg:text-ui-heading-lg lg:font-semibold lg:leading-[1.3] lg:text-ink">
+      <h1 className="sr-only lg:not-sr-only lg:text-ui-heading-plus lg:font-semibold lg:leading-[1.3] lg:text-ink">
         {shownTag ? `#${shownTag}` : "精选"}
       </h1>
-      <div className="mb-5 mt-4 hidden items-center justify-between gap-4 lg:flex">
+      <div className="mb-2.5 mt-2.5 hidden items-center justify-between gap-3 lg:flex">
         <CategoryTabs base="/" category={filters.category} channel={filters.channel} layoutId="home-cat-desk" className="min-w-0" />
         <SearchField keep={{ category: filters.category }} />
       </div>

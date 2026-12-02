@@ -116,8 +116,8 @@ export default function AllPage() {
       <ActiveFilters base="/all" category={f.category} channel={f.channel} tag={f.tag} />
 
       {/* Desktop, as on 精选: the title, then one filter row with the search field aligned on the right. */}
-      <h1 className="sr-only lg:not-sr-only lg:text-ui-heading-lg lg:font-semibold lg:leading-[1.3] lg:text-ink">{title ?? ALL_TITLE}</h1>
-      <div className="mb-5 mt-4 hidden items-center justify-between gap-4 lg:flex">
+      <h1 className="sr-only lg:not-sr-only lg:text-ui-heading-plus lg:font-semibold lg:leading-[1.3] lg:text-ink">{title ?? ALL_TITLE}</h1>
+      <div className="mb-2.5 mt-2.5 hidden items-center justify-between gap-3 lg:flex">
         <CategoryTabs base="/all" category={f.category} channel={f.channel} layoutId="all-cat-desk" className="min-w-0" />
         <SearchField defaultValue={f.q ?? ""} keep={keep} />
       </div>

@@ -41,23 +41,23 @@ function Masthead({ report, index, quiet }: { report: ReportDetail; index: Repor
         <span>{EDITION[report.kind]}</span>
       </div>
 
-      <div className="flex items-stretch justify-between gap-5 py-6 @[880px]:gap-10 @[880px]:py-8">
+      <div className="flex items-stretch justify-between gap-3 py-4 @[880px]:gap-6 @[880px]:py-5">
         <div className="flex min-w-0 flex-col justify-center">
           <h1 id="report-start" className="scroll-mt-[calc(var(--bar-h)+1.5rem)]">
             <span className="sr-only">
               {/* What the issue is searched by, as its title says, with its full date. */}
               {SEO_TITLES.latestReport(report.kind, dateLine(report.kind, report.key))}
             </span>
-            <Nameplate which={report.kind} className="block h-[44px] w-auto @[520px]:h-[58px] @[880px]:h-[74px] @[1040px]:h-[84px]" />
+            <Nameplate which={report.kind} className="block h-10 w-auto @[520px]:h-12 @[880px]:h-[58px] @[1040px]:h-16" />
           </h1>
-          <p className="mt-3 text-ui-caption-md tracking-[0.36em] text-ink-4 @[880px]:mt-4 @[880px]:text-ui-caption-lg">{REPORTS.imprint}</p>
+          <p className="mt-2 text-ui-caption-md tracking-[0.36em] text-ink-4 @[880px]:text-ui-caption-lg">{REPORTS.imprint}</p>
         </div>
         {/* 报眼: the box beside the nameplate, as a Chinese daily sets it: the issue and the date in the
             nameplate's dots, and on wider paper the issue calendar beside them. */}
         <div className="flex shrink-0 items-stretch well rounded-panel">
-          <div className="flex w-[112px] flex-col items-center justify-center px-2 py-3 text-center @[880px]:w-[150px] @[880px]:py-4">
+          <div className="flex w-[104px] flex-col items-center justify-center px-2 py-2.5 text-center @[880px]:w-[132px]">
             <span className="text-ui-caption-sm tracking-[0.2em] text-ink-4">第 {report.issueNumber} 期</span>
-            <Halftone seed={`${report.kind}-${report.key}-date`} className="num mt-2 whitespace-nowrap text-ui-display-5 font-black leading-[0.95] tracking-[-0.04em] text-ink @[880px]:text-ui-display-9">
+            <Halftone seed={`${report.kind}-${report.key}-date`} className="num mt-2 whitespace-nowrap text-ui-display-5 font-black leading-[0.95] tracking-[-0.04em] text-ink @[880px]:text-ui-display-7">
               {mark.figure}
             </Halftone>
             <span className="mt-2 text-ui-caption-md text-ink-2">{mark.top}</span>
@@ -149,7 +149,7 @@ function Coverage({ c }: { c: ReportCitation }) {
 /** One story: source, headline, at most four lines of summary, and the original at the foot. */
 function Story({ c, slot, dated, className = "" }: { c: ReportCitation; slot: string; dated: boolean; className?: string }) {
   return (
-    <article id={anchorOf(c) ?? undefined} className={`flex min-w-0 scroll-mt-[calc(var(--bar-h)+1.5rem)] flex-col py-6 ${className}`}>
+    <article id={anchorOf(c) ?? undefined} className={`flex min-w-0 scroll-mt-[calc(var(--bar-h)+1.5rem)] flex-col py-4 ${className}`}>
       <div className="flex items-center gap-2 text-ui-caption text-ink-3">
         <Source c={c} />
         {c.available && <Coverage c={c} />}
@@ -305,7 +305,7 @@ function FrontPage({ report, pages, leadStory, count }: { report: ReportDetail; 
   return (
     <section aria-label="头版" className="grid @[880px]:grid-cols-[minmax(0,1fr)_300px] @[1040px]:grid-cols-[minmax(0,1fr)_340px]">
       {/* On a phone the headline comes before a landscape picture, so the first screen carries the news. */}
-      <div id={leadStory ? (anchorOf(leadStory) ?? undefined) : undefined} className="flex min-w-0 scroll-mt-[calc(var(--bar-h)+1.5rem)] flex-col py-7 @[880px]:border-r @[880px]:border-line @[880px]:py-10 @[880px]:pr-10">
+      <div id={leadStory ? (anchorOf(leadStory) ?? undefined) : undefined} className="flex min-w-0 scroll-mt-[calc(var(--bar-h)+1.5rem)] flex-col py-5 @[880px]:border-r @[880px]:border-line @[880px]:py-6 @[880px]:pr-6">
         <Kicker>{byEvent ? "头条" : "本期导读"}</Kicker>
         {cover && wide && <LeadPicture cover={cover} onError={() => setBroken(cover.url)} priority className="order-2 mt-5 @[560px]:order-1" />}
         <h2 className="order-1 mt-4 text-ui-title-6 font-black leading-[1.28] tracking-[-0.03em] text-ink [text-wrap:balance] @[520px]:text-ui-display-4 @[560px]:order-2 @[1040px]:text-ui-display-7 @[1040px]:leading-[1.22]">
@@ -333,7 +333,7 @@ function FrontPage({ report, pages, leadStory, count }: { report: ReportDetail; 
         {!!leadStory?.related?.length && <Related items={leadStory.related} className="order-5 mt-5 border-t border-line pt-4" />}
       </div>
 
-      <aside className="min-w-0 border-t border-line py-7 @[880px]:border-t-0 @[880px]:py-10 @[880px]:pl-8">
+      <aside className="min-w-0 border-t border-line py-5 @[880px]:border-t-0 @[880px]:py-6 @[880px]:pl-6">
         {highlights.length > 0 && (
           <>
             <Kicker>{period}看点</Kicker>
@@ -394,7 +394,7 @@ function FrontPage({ report, pages, leadStory, count }: { report: ReportDetail; 
  */
 function QuietFront({ lead }: { lead: NonNullable<ReportDetail["lead"]> }) {
   return (
-    <section aria-label="头版" className="pt-10 @[880px]:pt-16">
+    <section aria-label="头版" className="pt-6 @[880px]:pt-10">
       <h2 className="text-ui-title-6 font-black leading-[1.28] tracking-[-0.03em] text-ink [text-wrap:balance] @[520px]:text-ui-display-4 @[1040px]:text-ui-display-7 @[1040px]:leading-[1.22]">
         {lead.title}
       </h2>
@@ -406,7 +406,7 @@ function QuietFront({ lead }: { lead: NonNullable<ReportDetail["lead"]> }) {
 /** A page of the report: its number in the accent beside its name. */
 export function SectionPage({ id, no, label, children }: { id: string; no?: number; label: string; children: ReactNode }) {
   return (
-    <section id={id} aria-labelledby={`${id}-t`} className="scroll-mt-[calc(var(--bar-h)+1.5rem)] pt-12 @[880px]:pt-16">
+    <section id={id} aria-labelledby={`${id}-t`} className="scroll-mt-[calc(var(--bar-h)+1.5rem)] pt-8 @[880px]:pt-10">
       <header className="flex items-baseline gap-3 border-b border-line-strong pb-3 @[880px]:gap-4">
         {no !== undefined && <span className="num text-ui-title-2 font-black leading-none tracking-[-0.03em] text-accent @[880px]:text-ui-title-5">{pad(no)}</span>}
         <h2 id={`${id}-t`} className="min-w-0 text-ui-heading-lg font-black leading-[1.25] tracking-[-0.02em] text-ink @[880px]:text-ui-title-4">

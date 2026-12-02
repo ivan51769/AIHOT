@@ -28,7 +28,7 @@ export function ReportLayout({ kind, index, current, today, outline = [], back, 
   return (
     <div className="report-shell lg:-mx-2 lg:-mb-8 lg:-mt-3 lg:flex lg:min-h-dvh">
       <ReportArchive kind={kind} index={index} current={current} />
-      <div className="min-w-0 flex-1 pb-6 lg:flex lg:flex-col lg:items-center lg:px-10 lg:pb-16 lg:pt-9">
+      <div className="min-w-0 flex-1 pb-6 lg:flex lg:flex-col lg:items-center lg:px-6 lg:pb-10 lg:pt-4">
         {back ? (
           <PhoneBar back={back} title={title} />
         ) : (
