@@ -28,6 +28,7 @@ const hits: string[] = [];
 let suggestionsVersion=1;
 let failing='';
 let ttl=60;
+let emptyMonthly=false;
 let web:WebServer;
 let origin:string;
 let chrome:Browser;
@@ -59,8 +60,15 @@ const api=fakeApi((url,res,req)=>{
   if(p==='/api/site/items/reader-fixture')return {...detail,id:'reader-fixture',title:'阅读增强检查',body:{...detail.body,zh:readerBody}};
   if(p==='/api/site/items/reader-fixture/original')return {...detail,id:'reader-fixture',title:'阅读增强检查',body:{...detail.body,zh:null,original:'<p>Original reader text</p>'},bodyLanguage:'original'};
   if(p.startsWith('/api/site/items/long-'))return {...detail,id:p.split('/').at(-1),title:'长列表详情'};
+  if(p==='/api/site/reports/daily/months/2026-09')return {items:[{key:'2026-09-30',issueNumber:4,title:'\u4e5d月\u4e09\u5341\u65e5\u7684\u6807\u9898'}]};
   const kind=p.match(/^\/api\/site\/reports\/(daily|weekly|monthly)\/latest-page$/)?.[1] as 'daily'|'weekly'|'monthly'|undefined;
-  if(kind){const r=report(kind);return {report:r,index:[{key:r.key,issueNumber:1,title:r.title,count:0}]};}
+  if(kind){
+    if(kind==='monthly'&&emptyMonthly)return {report:null,index:[]};
+    const r=report(kind);
+    const index=[{key:r.key,issueNumber:1,title:r.title,count:0}];
+    if(kind==='daily')return {report:r,index:[...index,{key:'2026-10-03',issueNumber:2},{key:'2026-10-02',issueNumber:3},{key:'2026-09-30',issueNumber:4}]};
+    return {report:r,index};
+  }
 });
 
 before(async()=>{
@@ -143,6 +151,30 @@ test('SSR all-pages and report kinds return offline with their own content',asyn
     await context.setOffline(true);await page.getByRole('link',{name:'日报',exact:true}).click();
     await expect(page.locator('#report-start')).toContainText('日报',{timeout:1500});
   }finally{await context.close();}
+});
+
+test('report kinds start with their own archives after opening a past month',async()=>{
+  const context=await chrome.newContext({viewport:{width:1440,height:900}});const page=await context.newPage();
+  try{
+    emptyMonthly=true;
+    await visit(page,origin+'/daily');
+    await page.locator('summary').filter({hasText:'2026 年 9 月'}).click();
+    await expect(page.getByText('\u4e5d月\u4e09\u5341\u65e5\u7684\u6807\u9898',{exact:true})).toBeVisible();
+    const clickKind=(kind:string)=>page.getByRole('link',{name:kind,exact:true}).click();
+    await clickKind('周报');
+    if(process.env.REPORT_SCREENSHOT) {
+      await page.waitForURL('**/weekly');
+      await page.locator('#report-start, main h1').first().waitFor();
+      await page.screenshot({path:process.env.REPORT_SCREENSHOT});
+    }
+    await expect(page.locator('#report-start')).toContainText('周报');
+    await expect(page.getByRole('navigation',{name:'周报历史'}).locator('a[href="/weekly/2026-W40"]')).toBeVisible();
+    await clickKind('月\u62a5');
+    await expect(page.getByText('还没有发布三防手机月报',{exact:true})).toBeVisible();
+    await clickKind('日报');
+    await expect(page.locator('#report-start')).toContainText('日报');
+    await expect(page.getByText('\u4e5d月\u4e09\u5341\u65e5\u7684\u6807\u9898',{exact:true})).toBeHidden();
+  }finally{emptyMonthly=false;await context.close();}
 });
 
 // A prefetch of the newly selected link must not be mistaken for an explicit refresh of that page.

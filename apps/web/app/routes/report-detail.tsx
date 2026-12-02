@@ -57,7 +57,7 @@ export function meta({ loaderData }: Route.MetaArgs) {
 export default function ReportDetailPage() {
   const { report, index, today } = useLoaderData<typeof loader>();
   return (
-    <ReportLayout kind={report.kind} index={index} current={report.key} today={today} outline={reportOutline(report)}>
+    <ReportLayout key={report.kind} kind={report.kind} index={index} current={report.key} today={today} outline={reportOutline(report)}>
       <ReportPaper report={report} index={index} />
     </ReportLayout>
   );

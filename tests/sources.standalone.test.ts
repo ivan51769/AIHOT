@@ -309,6 +309,20 @@ test("an items path that is not an array names the layer it stopped at, that lay
     /items path data\.items did not resolve to an array: found nothing at data \(null\); upstream said: token 已过期/);
 });
 
+test("an unreadable article without a usable Jina key has no body", async (t) => {
+  const original = process.env.JINA_API_KEY;
+  t.after(() => {
+    if (original === undefined) delete process.env.JINA_API_KEY;
+    else process.env.JINA_API_KEY = original;
+  });
+  for (const key of [undefined, "   "]) {
+    if (key === undefined) delete process.env.JINA_API_KEY;
+    else process.env.JINA_API_KEY = key;
+    assert.equal(await extractFromUrl(`${site}/zoneless-post`, "article:fixture"), null);
+  }
+  await assert.rejects(extractFromUrl("invalid URL", "article:fixture"), { code: "ERR_INVALID_URL" });
+});
+
 test("a source's language reaches its listing, detail page and article body, which stay in that language", async () => {
   const EN = "en-US,en;q=0.9";
   const sent = (path: string) => languages.filter((hit) => hit.path === path).at(-1)?.language;

@@ -37,6 +37,10 @@ const server = http.createServer((req, res) => {
   // The redirect has to answer before the default headers: a source URL the site sends to its sign-in form.
   if (req.url === "/redirect") { res.writeHead(302, { location: "/login" }); return void res.end(); }
   if (req.url === "/brand/register") { res.writeHead(301, { location: "/brand/register/" }); return void res.end(); }
+  if (req.url?.startsWith("/reader/") && req.url.endsWith("/reader-outage")) {
+    res.writeHead(503, { "content-type": "text/plain" });
+    return void res.end("temporary reader outage");
+  }
   res.writeHead(200, { "content-type": req.url?.startsWith("/reader/") ? "text/plain" : "text/html", "x-usage-tokens": "100" });
   if (req.url?.startsWith("/reader/")) {
     readerHits++;
@@ -117,6 +121,10 @@ test("Reader target failures and rendered HTML challenges reject before listing 
   }
   const valid = await jinaRead(`https://example.org/${T}/valid`, { purpose: "source_detail", subject: sourceId });
   assert.ok(valid.markdown.includes(prose), "only the Reader header is protocol metadata; warnings quoted in an article are prose");
+});
+
+test("a configured Reader outage still rejects article extraction", async () => {
+  await assert.rejects(extractFromUrl(`${base}/${T}/reader-outage`, `article:${T}:reader-outage`), /jina HTTP 503/i);
 });
 
 test("a native soft error supplies neither listing items nor detail title, date or summary", async () => {
