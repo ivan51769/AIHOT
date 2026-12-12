@@ -5,6 +5,7 @@
 import { memo } from "react";
 import { shortAddresses } from "@aihot/contracts/addresses";
 import { Link } from "react-router";
+import { IntentLink } from "../../components/ui/IntentLink";
 import type { GroupInfo, FeedItemSummary, TimelineFilters } from "@aihot/contracts/site";
 import { CATEGORY_LABELS, displayTag } from "@aihot/contracts/taxonomy";
 import { ITEM_COPY } from "@aihot/site";
@@ -77,16 +78,16 @@ export const FeedItem = memo(function FeedItem({ item, group, filters, read = fa
 
       {isX ? (
         item.summary ? <p className={`mt-1.5 whitespace-pre-line text-ui-body leading-[1.75] line-clamp-5 lg:mt-1 lg:line-clamp-4 lg:leading-[1.6] ${readTone(read, "text-ink")}`}>
-          <Link viewTransition to={`/items/${item.id}`} onClick={open} className="after:absolute after:inset-0 after:content-['']">
+          <IntentLink viewTransition to={`/items/${item.id}`} onClick={open} className="after:absolute after:inset-0 after:content-['']">
             {shortAddresses(item.summary)}
-          </Link>
-        </p> : <Link viewTransition to={`/items/${item.id}`} onClick={open} aria-label={`查看 ${item.x!.authorName} 的帖子`} className="absolute inset-0" />
+          </IntentLink>
+        </p> : <IntentLink viewTransition to={`/items/${item.id}`} onClick={open} aria-label={`查看 ${item.x!.authorName} 的帖子`} className="absolute inset-0" />
       ) : (
         <>
           <h3 className={`mt-1.5 line-clamp-2 text-ui-subheading-sm font-[650] leading-[1.5] lg:mt-1 lg:line-clamp-none lg:text-ui-body-lg lg:leading-[1.45] ${readTone(read, "text-ink")}`}>
-            <Link viewTransition to={`/items/${item.id}`} onClick={open} className="after:absolute after:inset-0 after:content-['']">
+            <IntentLink viewTransition to={`/items/${item.id}`} onClick={open} className="after:absolute after:inset-0 after:content-['']">
               {item.title}
-            </Link>
+            </IntentLink>
           </h3>
           {item.summary && <p className="mt-1 line-clamp-2 text-ui-body-sm-plus leading-[1.7] text-ink-3 lg:line-clamp-3 lg:text-ui-body-sm-plus lg:leading-[1.6]">{shortAddresses(item.summary)}</p>}
         </>

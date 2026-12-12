@@ -39,9 +39,9 @@ test("an original counts once per model and issue, and unsafe URLs cannot enter 
   const result = summarizeReviews([sample, { ...sample, id: "same-link" }]);
   assert.equal(result.models[0]?.samples, 1);
   assert.equal(result.painPoints[0]?.evidence.length, 1);
-  const conflictingDuplicate = summarizeReviews([sample, { ...sample, pending: "ASIN ??" }]);
+  const conflictingDuplicate = summarizeReviews([sample, { ...sample, pending: "ASIN 混评" }]);
   assert.equal(conflictingDuplicate.models.length, 0);
-  assert.equal(conflictingDuplicate.pending[0]?.reason, "ASIN ??");
+  assert.equal(conflictingDuplicate.pending[0]?.reason, "ASIN 混评");
   assert.equal(sourceUrl("javascript:alert(1)"), null);
   assert.equal(summarizeReviews([{ ...sample, url: "https:" }]).painPoints.length, 0);
 });
