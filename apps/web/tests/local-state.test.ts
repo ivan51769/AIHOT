@@ -144,3 +144,42 @@ test("font choices survive version-1 backups and denied writes without touching 
   assert.equal(state.getFontPreference(), null);
   setDenied(false);
 });
+
+test("an embedded page follows the hub's palette and keeps it across an iframe reload", async () => {
+  const { state } = await reader();
+  const saved = new Map<string, string>();
+  const parent = {};
+  const boot = (search: string, standalone = false) => {
+    const dataset: Record<string, string> = { theme: "light" };
+    const meta = { content: "" };
+    let receive: ((event: { origin: string; source: object; data: object }) => void) | undefined;
+    runInNewContext(state.EMBED_BOOT_SCRIPT, {
+      URLSearchParams, location: { search },
+      window: {
+        parent, top: parent, self: standalone ? parent : {},
+        addEventListener: (_type: string, handler: typeof receive) => { receive = handler; },
+      },
+      sessionStorage: {
+        setItem: (key: string, value: string) => { saved.set(key, value); },
+        getItem: (key: string) => saved.get(key) ?? null,
+      },
+      document: { documentElement: { dataset }, querySelectorAll: () => [meta] },
+    });
+    return { dataset, meta, receive };
+  };
+  const frame = boot("?embed=hub&theme=light");
+  assert.equal(frame.dataset.hubPalette, "a");
+  const blue = { type: "hub-theme", theme: "light", palette: "b" };
+  frame.receive?.({ origin: "https://example.org", source: parent, data: blue });
+  frame.receive?.({ origin: state.HUB_ORIGIN, source: {}, data: blue });
+  assert.equal(frame.dataset.hubPalette, "a");
+  frame.receive?.({ origin: state.HUB_ORIGIN, source: parent, data: blue });
+  assert.equal(frame.dataset.theme, "light");
+  assert.equal(frame.dataset.hubPalette, "b");
+  assert.equal(frame.meta.content, "#f1f5f9");
+  assert.equal(boot("").dataset.hubPalette, "b");
+  assert.equal(boot("?embed=hub&theme=light", true).dataset.hubPalette, undefined);
+  frame.receive?.({ origin: state.HUB_ORIGIN, source: parent, data: { ...blue, theme: "dark", palette: "c" } });
+  assert.equal(frame.dataset.theme, "dark");
+  assert.equal(frame.dataset.hubPalette, "c");
+});

@@ -347,7 +347,7 @@ export function watchAppearance(onChange: (change: "theme" | "font") => void): (
   const observer = new MutationObserver((records) => {
     for (const change of new Set(records.map((r) => (r.attributeName === "data-font" ? "font" : "theme")))) onChange(change);
   });
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-font"] });
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-font", "data-hub-palette"] });
   return () => observer.disconnect();
 }
 
@@ -361,7 +361,35 @@ export const HUB_ORIGIN = "https://192.168.40.3:8443";
  * Inline script run after APPEARANCE_BOOT_SCRIPT: framed by the hub (`?embed=hub&theme=…`, remembered for the
  * frame's later pages), the page takes data-embed="hub" and the hub's theme, and follows the hub's theme switch.
  */
-export const EMBED_BOOT_SCRIPT = `(function(){try{if(window.self===window.top)return;var q=new URLSearchParams(location.search),d=document.documentElement;if(q.get('embed')==='hub')sessionStorage.setItem('hub-embed','1');if(sessionStorage.getItem('hub-embed')!=='1')return;var p=q.get('theme');if(p==='light'||p==='dark')sessionStorage.setItem('hub-theme',p);function set(t){if(t!=='light'&&t!=='dark')return;d.setAttribute('data-theme',t);document.querySelectorAll('meta[name="theme-color"]').forEach(function(m){m.content=t==='dark'?'${THEME_COLOR.dark}':'${THEME_COLOR.light}'})}d.setAttribute('data-embed','hub');set(sessionStorage.getItem('hub-theme'));window.addEventListener('message',function(e){if(e.origin!=='${HUB_ORIGIN}'||!e.data||e.data.type!=='hub-theme')return;sessionStorage.setItem('hub-theme',e.data.theme);set(e.data.theme)})}catch(e){}})();`;
+export const EMBED_BOOT_SCRIPT = `(function () {
+  try {
+    if (window.self === window.top) return;
+    var query = new URLSearchParams(location.search);
+    var root = document.documentElement;
+    if (query.get('embed') === 'hub') sessionStorage.setItem('hub-embed', '1');
+    if (sessionStorage.getItem('hub-embed') !== '1') return;
+    var colors = { a: '#f6f4ef', b: '#f1f5f9', c: '#0f1115' };
+    function set(theme, palette) {
+      if (theme !== 'light' && theme !== 'dark') return;
+      var choice = theme === 'dark' ? 'c' : palette === 'b' ? 'b' : 'a';
+      root.dataset.theme = theme;
+      root.dataset.hubPalette = choice;
+      document.querySelectorAll('meta[name="theme-color"]').forEach(function (meta) {
+        meta.content = colors[choice];
+      });
+      sessionStorage.setItem('hub-theme', theme);
+      sessionStorage.setItem('hub-palette', choice);
+    }
+    root.dataset.embed = 'hub';
+    var theme = query.get('theme');
+    if (theme !== 'light' && theme !== 'dark') theme = sessionStorage.getItem('hub-theme') || root.dataset.theme;
+    set(theme, sessionStorage.getItem('hub-palette'));
+    window.addEventListener('message', function (event) {
+      if (event.origin !== '${HUB_ORIGIN}' || event.source !== window.parent || event.data?.type !== 'hub-theme') return;
+      set(event.data.theme, event.data.palette);
+    });
+  } catch (e) {}
+})();`;
 
 export function useHubEmbed(): boolean {
   const [embedded, setEmbedded] = useState(false);

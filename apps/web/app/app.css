@@ -258,58 +258,76 @@
 
 /* Framed by the enterprise hub (EMBED_BOOT_SCRIPT): the hub's palette, font and tighter corners. */
 [data-embed="hub"] {
-  --font-sans: "Microsoft YaHei", "Microsoft YaHei UI", "Segoe UI", sans-serif;
+  --font-sans: "Microsoft YaHei", "Microsoft YaHei UI", "PingFang SC", "Noto Sans CJK SC", "Segoe UI", system-ui, sans-serif;
   --radius-mark: 4px;
   --radius-control: 6px;
   --radius-tile: 6px;
   --radius-card: 8px;
   --radius-panel: 8px;
   --radius-sheet: 8px;
-  --bg: #f5f3ef;
-  --bg-sunk: #f3eee5;
+  --bg: #f6f4ef;
+  --bg-sunk: #f2ede3;
   --bg-muted: #ebe5da;
   --surface: #ffffff;
   --surface-2: #faf8f4;
   --raised: #ffffff;
   --sidebar: #ffffff;
-  --daybar: #f3eee5;
-  --ink: #27251f;
+  --daybar: var(--bg-sunk);
+  --ink: #221e17;
   --ink-2: #3a372f;
-  --ink-3: #6d665b;
+  --ink-3: #6c6457;
   --ink-4: #7a7367;
-  --line: #dfd8cc;
-  --line-strong: #d2c9bb;
+  --line: #e2dacd;
+  --line-strong: #c9bfae;
   --line-soft: #ebe5da;
-  --accent: #a84c00;
+  --accent: #b45309;
   --accent-ink: #8f4100;
   --accent-soft: rgba(168, 76, 0, 0.08);
-  --accent-softer: #fff1db;
+  --accent-softer: #fff2dc;
   --accent-contrast: #ffffff;
   --selection: rgba(255, 123, 0, 0.18);
 }
 
+[data-embed="hub"][data-hub-palette="b"] {
+  --bg: #f1f5f9;
+  --bg-sunk: #e8eef6;
+  --bg-muted: #e2e8f0;
+  --surface-2: #f8fafc;
+  --ink: #0f172a;
+  --ink-2: #334155;
+  --ink-3: #475569;
+  --ink-4: #52637a;
+  --line: #cbd5e1;
+  --line-strong: #94a3b8;
+  --line-soft: #e2e8f0;
+  --accent: #1d4ed8;
+  --accent-ink: #1e40af;
+  --accent-soft: rgb(37 99 235 / 10%);
+  --accent-softer: #e0ecff;
+  --selection: rgb(37 99 235 / 18%);
+}
+
 [data-embed="hub"][data-theme="dark"] {
-  --bg: #171715;
-  --bg-sunk: #1d1d1a;
-  --bg-muted: #2d2c27;
-  --surface: #232320;
-  --surface-2: #2d2c27;
-  --raised: #2d2c27;
-  --sidebar: #1d1d1a;
-  --daybar: #1d1d1a;
-  --ink: #f2eee5;
-  --ink-2: #ddd7cb;
-  --ink-3: #bbb2a2;
-  --ink-4: #a39a8a;
-  --line: #454136;
-  --line-strong: #555046;
-  --line-soft: #34322b;
-  --accent: #ffb15b;
-  --accent-ink: #ffc27e;
-  --accent-soft: rgba(255, 177, 91, 0.12);
-  --accent-softer: #3b2f1d;
-  --accent-contrast: #171715;
-  --selection: rgba(255, 177, 91, 0.22);
+  --bg: #0f1115;
+  --bg-sunk: #1e2430;
+  --bg-muted: #262e3d;
+  --surface: #161a22;
+  --surface-2: var(--bg-sunk);
+  --raised: var(--bg-muted);
+  --sidebar: #10131a;
+  --ink: #f1f5f9;
+  --ink-2: #cbd5e1;
+  --ink-3: #a8b3c5;
+  --ink-4: #94a3b8;
+  --line: #2a3241;
+  --line-strong: #3b465b;
+  --line-soft: #232a36;
+  --accent: #fbbf24;
+  --accent-ink: #fcd34d;
+  --accent-soft: rgb(251 191 36 / 15%);
+  --accent-softer: var(--bg-muted);
+  --accent-contrast: #111318;
+  --selection: rgb(251 191 36 / 22%);
 }
 
 /* The hub's panel already names the page and switches the theme. */
