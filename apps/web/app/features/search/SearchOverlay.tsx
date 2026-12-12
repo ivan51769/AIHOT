@@ -90,6 +90,7 @@ export function SearchOverlay() {
   useEffect(() => {
     if (!shown || hasText || input.current?.value) return;
     let active = true;
+    setMore(null);
     void loadSuggestions().then(value => { if (active) setMore(value); }).catch(() => {});
     return () => { active = false; };
   }, [shown, hasText]);
