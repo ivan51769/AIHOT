@@ -133,7 +133,7 @@ export function SearchOverlay() {
         }}
         className="flex h-14 shrink-0 items-center gap-1 pl-4 pr-1 pt-[env(safe-area-inset-top)]"
       >
-        {Object.entries(keep).map(([name, value]) => value ? <input key={name} type="hidden" name={name} value={value} /> : null)}
+        {Object.entries(keep).map(([name, value]) => typeof value === "string" && value ? <input key={name} type="hidden" name={name} value={value} /> : null)}
         <label className="relative flex-1">
           <span className="sr-only">搜索标题和摘要</span>
           <IconSearch size={18} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-4" />
