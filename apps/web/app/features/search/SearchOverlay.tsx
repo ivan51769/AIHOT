@@ -70,6 +70,7 @@ export function SearchOverlay() {
     return () => {
       overlay = null;
       field = null;
+      opener.current = null;
       setOpen(false);
     };
   }, []);
@@ -105,6 +106,8 @@ export function SearchOverlay() {
 
   function close() {
     input.current?.blur();
+    // useModal has already captured the opener for this session's focus restoration.
+    opener.current = null;
     setOpen(false);
   }
 
