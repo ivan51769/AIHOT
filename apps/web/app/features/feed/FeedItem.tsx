@@ -16,6 +16,7 @@ import { MediaThumbs, SourceLine, readTone } from "./parts";
 import { GroupButton, GroupSources } from "./ReadingGroup";
 import { QuotedLine } from "../item/QuotedPost";
 import { rememberPreview } from "../item/preview";
+import { isPhone } from "../../components/shell/screens";
 
 export interface FeedItemProps {
   item: FeedItemSummary;
@@ -36,7 +37,7 @@ export interface FeedItemProps {
 export const FeedItem = memo(function FeedItem({ item, group, filters, read = false, onOpen, showTags = false, tagTopics, currentTopicSlug, at }: FeedItemProps) {
   const isX = item.channel === "x" && !!item.x;
   const open = () => {
-    rememberPreview(item);
+    if (isPhone()) rememberPreview(item);
     onOpen?.(item.id);
   };
   const showSources = !!group && (group.additionalSourceCount > 0 || group.reportCount > 1);
@@ -67,12 +68,7 @@ export const FeedItem = memo(function FeedItem({ item, group, filters, read = fa
           </span>
         )}
         <span className="ml-auto flex shrink-0 items-center gap-1 pl-2 lg:gap-1.5">
-          <span className="hidden lg:inline-flex">
-            <ScoreLabel score={item.score} />
-          </span>
-          <span className="lg:hidden">
-            <ScoreLabel score={item.score} compact />
-          </span>
+          <ScoreLabel score={item.score} responsive />
         </span>
       </header>
 
