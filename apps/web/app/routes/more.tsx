@@ -2,12 +2,12 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { POLICY, SITE } from "@aihot/site";
 import { PhoneBar } from "../components/shell/PhoneBar";
-import { topicsInNav } from "../components/shell/nav";
+import { sellerLaunches, topicsInNav } from "../components/shell/nav";
 import type { Screen } from "../components/shell/screens";
 import { edgeTtl } from "../lib/api.server";
 import { webModules } from "../site-modules";
 import { pageMeta } from "../lib/seo";
-import { setFontPreference, useFontPreference } from "../lib/local-state";
+import { setFontPreference, useFontPreference, useHubEmbed } from "../lib/local-state";
 import { Select } from "../components/ui/Controls";
 import { ThemeSwitch } from "../components/shell/ThemeSwitch";
 import { Filings } from "../components/shell/Filings";
@@ -33,7 +33,8 @@ type Row = { to: string; label: string; icon: ReactNode; detail?: ReactNode };
 const agentWays = () => [...webModules().flatMap((m) => m.agentWays ?? []), "MCP", "RSS", "API"];
 
 /** The modules' tools first, then the engine's. */
-const tools = (): Row[] => [
+const tools = (embedded: boolean): Row[] => [
+  ...(embedded ? [{ ...sellerLaunches, icon: <sellerLaunches.icon size={20} /> }] : []),
   ...webModules().flatMap((m) => m.tools ?? []),
   ...(topicsInNav ? [{ to: "/topics", label: "主题", icon: <IconGrid size={20} /> }] : []),
   { to: "/specs", label: "参数表", icon: <IconChart size={20} /> },
@@ -67,6 +68,7 @@ function RowLink({ row, dot = false }: { row: Row; dot?: boolean }) {
 
 export default function MorePage() {
   const font = useFontPreference();
+  const embedded = useHubEmbed();
   const Account = webModules().find((m) => m.account)?.account;
   return (
     <div className="mx-auto max-w-[var(--page-max-reading)] pb-8">
@@ -92,7 +94,7 @@ export default function MorePage() {
           </li>
         </Group>
         <Group title="工具与入口">
-          {tools().map((r) => (
+          {tools(embedded).map((r) => (
             <RowLink key={r.to} row={r} />
           ))}
         </Group>

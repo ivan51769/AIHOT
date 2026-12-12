@@ -1,3 +1,4 @@
+import { useHubEmbed } from "../../lib/local-state";
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { useLocation, useRevalidator } from "react-router";
 import { IntentLink } from "../ui/IntentLink";
@@ -24,7 +25,7 @@ export function TabBar({ changelogVersion }: { changelogVersion: string | null }
   const dot = useChangelogDot(changelogVersion);
   const last = useRef<TabKey | undefined>(undefined);
   const restored = useSyncExternalStore(subscribe, () => rememberedTab(key), serverTab);
-  const items = tabs();
+  const items = tabs(useHubEmbed());
   const requested = screen.tab ?? restored ?? last.current ?? screen.home;
   const active = requested && !items.some((t) => t.key === requested) ? "featured" : requested;
   useIsoLayoutEffect(() => {

@@ -19,6 +19,8 @@ export interface NavItem {
   changelog?: boolean;
 }
 
+export const sellerLaunches = { key: "seller-launches", to: "/seller-launches", label: "卖家上新", icon: IconList };
+
 const SECTIONS: Array<{ key: string; title: string; items: NavItem[] }> = [
   {
     key: "content",
@@ -66,10 +68,11 @@ export function navUp(entry: keyof typeof UP): { to: string; name: string; back:
  * The sidebar: the engine's sections with the modules' between 内容 and 更多; a module naming a section
  * that is already there adds to it.
  */
-export function sidebar(): Array<{ key: string; title: string; items: NavItem[] }> {
+export function sidebar(embedded = false): Array<{ key: string; title: string; items: NavItem[] }> {
   const [content, ...rest] = SECTIONS;
   const more = rest.pop()!;
   const sections = [content!, ...rest].map((s) => ({ ...s, items: s.items.filter((i) => inNav(i.to)) }));
+  if (embedded) sections[0]!.items.push(sellerLaunches);
   for (const m of webModules()) {
     if (!m.sidebar) continue;
     const sectionKey = m.sidebar.sectionKey ?? m.sidebar.section;
@@ -129,16 +132,16 @@ const ENGINE_TABS: Tab[] = [
 ];
 
 /** The tab bar: the engine's, the modules' before 我的. */
-export function tabs(): Tab[] {
-  return [...ENGINE_TABS.slice(0, -1).filter((t) => inNav(t.to)), ...webModules().flatMap((m) => m.tabs ?? []), ENGINE_TABS.at(-1)!];
+export function tabs(embedded = false): Tab[] {
+  return [...ENGINE_TABS.slice(0, -1).filter((t) => inNav(t.to)), ...webModules().flatMap((m) => m.tabs ?? []), ...(embedded ? [sellerLaunches] : []), ENGINE_TABS.at(-1)!];
 }
 
 /**
  * The rail that stands in for the sidebar on narrow desktops (unfolded foldables, tablets upright): the
  * tabs, with 全部 after 精选 since desktop pages have no 精选 | 全部 switch.
  */
-export function rail(): Tab[] {
-  const all = tabs();
+export function rail(embedded = false): Tab[] {
+  const all = tabs(embedded);
   if (!inNav("/all")) return all;
   const at = all.findIndex((t) => t.key === "featured") + 1;
   return [...all.slice(0, at), { key: "all", to: "/all", label: "全部", icon: IconList }, ...all.slice(at)];

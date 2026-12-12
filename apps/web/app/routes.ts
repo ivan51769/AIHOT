@@ -31,6 +31,7 @@ export default [
   route("monthly/:key", "routes/report-detail.tsx", { id: "monthly-detail" }),
   route("topics", "routes/topics.tsx"),
   route("specs", "routes/specs.tsx"),
+  route("seller-launches", "routes/seller-launches.tsx"),
   route("topics/:slug", "routes/topic.tsx", { id: "topic" }),
   route("topics/:slug/page/:page", "routes/topic.tsx", { id: "topic-page" }),
   route("about", "routes/about.tsx"),

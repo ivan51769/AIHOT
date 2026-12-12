@@ -30,7 +30,8 @@ import { scrollToAnchor } from "../lib/motion";
 import { takePreview } from "../features/item/preview";
 import { IconArrowLeft, IconCopy, IconDownload, IconExternal, IconImage, IconList, IconMenu, IconMore, IconShare } from "../components/icons";
 import { BarButton, PhoneBar } from "../components/shell/PhoneBar";
-import { isPhone, type Screen } from "../components/shell/screens";
+import { historyIndex, isPhone, type Screen } from "../components/shell/screens";
+import { markBack } from "../components/shell/transitions";
 
 export const handle: Screen = { home: "featured", toolbar: true };
 export { pageHeaders as headers } from "../lib/api.server";
@@ -369,7 +370,8 @@ function ItemView({ item, followups }: Loaded) {
   const tags = tagChips(item);
 
   const back = () => {
-    if (window.history.state?.idx > 0) navigate(-1);
+    markBack();
+    if (historyIndex() > 0) navigate(-1);
     else navigate(item.selected ? "/" : "/all");
   };
   // In the left rail (a flex column) it keeps its own height and width.

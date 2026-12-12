@@ -58,12 +58,10 @@ export function CategoryTabs({ base, category, channel = "all", layoutId, classN
  */
 export function FeedBar({ base, category, channel }: { base: "/" | "/all"; category: CategoryKey | null; channel: ChannelKey }) {
   const [params] = useSearchParams();
-  const [sheet, setSheet] = useState(false);
   const scope = (to: string) => {
     const href = hrefWith(to, params, { q: null, tab: null, search: null });
     return { to: href, rel: href.includes("?") ? "nofollow" : undefined };
   };
-  const filtered = filterKey(category, channel) !== "all";
   return (
     <>
       <PhoneBar
@@ -86,15 +84,27 @@ export function FeedBar({ base, category, channel }: { base: "/" | "/all"; categ
         }
         actions={
           <>
-            <BarButton label={filtered ? "筛选（已选）" : "筛选"} on={filtered} onClick={() => setSheet(true)}>
-              <IconFilter size={21} />
-              {filtered && <span aria-hidden="true" className="absolute right-[9px] top-[9px] size-[7px] rounded-full bg-accent ring-2 ring-bg" />}
-            </BarButton>
+            <FilterButton base={base} category={category} channel={channel} />
             <SearchButton />
           </>
         }
       />
-      <FilterSheet open={sheet} onClose={() => setSheet(false)} base={base} active={filterKey(category, channel)} />
+    </>
+  );
+}
+
+/** Both the feed and search results keep the active scope when opening the sheet. */
+export function FilterButton({ base, category, channel }: { base: string; category: CategoryKey | null; channel: ChannelKey }) {
+  const [sheet, setSheet] = useState(false);
+  const active = filterKey(category, channel);
+  const filtered = active !== "all";
+  return (
+    <>
+      <BarButton label={filtered ? "筛选（已选）" : "筛选"} on={filtered} onClick={() => setSheet(true)}>
+        <IconFilter size={21} />
+        {filtered && <span aria-hidden="true" className="absolute right-[9px] top-[9px] size-[7px] rounded-full bg-accent ring-2 ring-bg" />}
+      </BarButton>
+      <FilterSheet open={sheet} onClose={() => setSheet(false)} base={base} active={active} />
     </>
   );
 }

@@ -4,7 +4,7 @@ import { IntentLink } from "../ui/IntentLink";
 import { useContainedScroll } from "../ui/Page";
 import { SITE } from "@aihot/site";
 import { RingMark, Wordmark } from "@aihot/site/brand/Logo.tsx";
-import { useChangelogSeen } from "../../lib/local-state";
+import { useChangelogSeen, useHubEmbed } from "../../lib/local-state";
 import { activeSidebarItem, rail, railIsActive, sidebar, type NavItem } from "./nav";
 import { useScreen } from "./screens";
 import { ThemeSwitch } from "./ThemeSwitch";
@@ -46,6 +46,7 @@ function SideLink({ item, dot, active }: { item: NavItem; dot: boolean; active: 
  * the rest of the sidebar sits under 我的, as on phones.
  */
 function Rail({ dot }: { dot: boolean }) {
+  const embedded = useHubEmbed();
   const { pathname } = useLocation();
   const { tab, home } = useScreen();
   const [railRef, railOverscroll] = useContainedScroll<HTMLElement>();
@@ -55,7 +56,7 @@ function Rail({ dot }: { dot: boolean }) {
         <RingMark className="size-7" />
       </Link>
       <nav className="flex w-full flex-col gap-1" aria-label="主导航">
-        {rail().map((t) => {
+        {rail(embedded).map((t) => {
           const on = railIsActive(t, pathname, tab ?? home);
           const Icon = t.icon;
           return (
@@ -124,6 +125,7 @@ function useSidebarWidth() {
 }
 
 export function Sidebar({ changelogVersion }: { changelogVersion: string | null }) {
+  const embedded = useHubEmbed();
   const dot = useChangelogDot(changelogVersion);
   const { width, startDrag, reset } = useSidebarWidth();
   const { pathname } = useLocation();
@@ -149,7 +151,7 @@ export function Sidebar({ changelogVersion }: { changelogVersion: string | null 
           <Wordmark size={26} />
         </Link>
         <nav ref={navRef} className={`scrollbar-thin -mx-1 flex-1 overflow-y-auto px-1 short:flex-none short:overflow-visible ${navOverscroll}`} aria-label="主导航">
-          {sidebar().map((section) => {
+          {sidebar(embedded).map((section) => {
             // Only the most specific entry of a section is lit, so a detail page does not light the list above it too.
             const lit = activeSidebarItem(section.items, pathname);
             return (

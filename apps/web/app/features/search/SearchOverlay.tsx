@@ -8,6 +8,7 @@ import { IconClose, IconSearch } from "../../components/icons";
 import { topicsInNav } from "../../components/shell/nav";
 import { addRecentSearch, clearRecentSearches, useRecentSearches } from "../../lib/local-state";
 import { useModal } from "../../components/ui/modal";
+import { filterParams, listPath, readFilters } from "../../lib/seo";
 
 // One overlay for the whole site, opened from any bar.
 let overlay: HTMLDivElement | null = null;
@@ -57,7 +58,8 @@ export function SearchOverlay() {
   const [hasText, setHasText] = useState(false);
   const recent = useRecentSearches();
   const navigation = useNavigation();
-  const { key } = useLocation();
+  const { key, pathname, search } = useLocation();
+  const keep = pathname === "/" || pathname === "/all" ? filterParams(readFilters(new URLSearchParams(search))) : {};
   const [more, setMore] = useState<Awaited<ReturnType<typeof loadSuggestions>> | null>(null);
 
   useModal({ open: shown, panel, initialFocus: input, returnFocus: opener, onClose: close });
@@ -74,20 +76,23 @@ export function SearchOverlay() {
 
   useEffect(() => {
     if (!shown) return;
-    let active = true;
     setHasText(!!input.current?.value);
-    setMore(null);
-    void loadSuggestions().then(value => { if (active) setMore(value); }).catch(() => {});
     // At the desktop breakpoint this layer is hidden by CSS; it must stop holding the page still too.
     const desktop = window.matchMedia("(min-width: 700px)");
     const onResize = () => { if (desktop.matches) close(); };
     onResize();
     desktop.addEventListener("change", onResize);
     return () => {
-      active = false;
       desktop.removeEventListener("change", onResize);
     };
   }, [shown]);
+
+  useEffect(() => {
+    if (!shown || hasText || input.current?.value) return;
+    let active = true;
+    void loadSuggestions().then(value => { if (active) setMore(value); }).catch(() => {});
+    return () => { active = false; };
+  }, [shown, hasText]);
 
   // Leaving for the results (or anywhere) closes the search.
   useEffect(() => {
@@ -128,6 +133,7 @@ export function SearchOverlay() {
         }}
         className="flex h-14 shrink-0 items-center gap-1 pl-4 pr-1 pt-[env(safe-area-inset-top)]"
       >
+        {Object.entries(keep).map(([name, value]) => value ? <input key={name} type="hidden" name={name} value={value} /> : null)}
         <label className="relative flex-1">
           <span className="sr-only">搜索标题和摘要</span>
           <IconSearch size={18} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-4" />
@@ -176,7 +182,7 @@ export function SearchOverlay() {
               </div>
               <div className="mt-1.5 flex flex-wrap gap-2">
                 {recent.map((q) => (
-                  <Link key={q} to={`/all?q=${encodeURIComponent(q)}`} onClick={() => addRecentSearch(q)} className={`${chip} bg-surface text-ink-2 ring-1 ring-inset ring-line active:bg-bg-sunk`}>
+                  <Link key={q} to={listPath("/all", { ...keep, q })} onClick={() => addRecentSearch(q)} className={`${chip} bg-surface text-ink-2 ring-1 ring-inset ring-line active:bg-bg-sunk`}>
                     <span className="truncate">{q}</span>
                   </Link>
                 ))}

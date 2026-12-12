@@ -1,7 +1,7 @@
 // Reader state kept only in this browser, and the site's one guarded way to browser storage. Keep the
 // keys and formats once readers have data under them: existing readers' data must stay readable as-is.
 // Storage failures degrade silently.
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { beijingDate } from "@aihot/contracts/time";
 
 export const KEYS = {
@@ -355,13 +355,21 @@ export function watchAppearance(onChange: (change: "theme" | "font") => void): (
 export const APPEARANCE_BOOT_SCRIPT = `(function(){var f='system';try{f=localStorage.getItem('${KEYS.font}')==='browser'?'browser':'system'}catch(e){}document.documentElement.setAttribute('data-font',f);try{var t=localStorage.getItem('${KEYS.theme}');if(t==='light'||t==='dark'){var c=t==='dark'?'${THEME_COLOR.dark}':'${THEME_COLOR.light}';document.querySelectorAll('meta[name="theme-color"]').forEach(function(m){m.content=c})}else{t=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}document.documentElement.setAttribute('data-theme',t)}catch(e){document.documentElement.setAttribute('data-theme','light')}})();`;
 
 /** The enterprise hub that frames this site; only its messages may change the embedded theme. */
-const HUB_ORIGIN = "https://192.168.40.3:8443";
+export const HUB_ORIGIN = "https://192.168.40.3:8443";
 
 /**
  * Inline script run after APPEARANCE_BOOT_SCRIPT: framed by the hub (`?embed=hub&theme=…`, remembered for the
  * frame's later pages), the page takes data-embed="hub" and the hub's theme, and follows the hub's theme switch.
  */
 export const EMBED_BOOT_SCRIPT = `(function(){try{if(window.self===window.top)return;var q=new URLSearchParams(location.search),d=document.documentElement;if(q.get('embed')==='hub')sessionStorage.setItem('hub-embed','1');if(sessionStorage.getItem('hub-embed')!=='1')return;var p=q.get('theme');if(p==='light'||p==='dark')sessionStorage.setItem('hub-theme',p);function set(t){if(t!=='light'&&t!=='dark')return;d.setAttribute('data-theme',t);document.querySelectorAll('meta[name="theme-color"]').forEach(function(m){m.content=t==='dark'?'${THEME_COLOR.dark}':'${THEME_COLOR.light}'})}d.setAttribute('data-embed','hub');set(sessionStorage.getItem('hub-theme'));window.addEventListener('message',function(e){if(e.origin!=='${HUB_ORIGIN}'||!e.data||e.data.type!=='hub-theme')return;sessionStorage.setItem('hub-theme',e.data.theme);set(e.data.theme)})}catch(e){}})();`;
+
+export function useHubEmbed(): boolean {
+  const [embedded, setEmbedded] = useState(false);
+  useEffect(() => {
+    setEmbedded(window.parent !== window && document.documentElement.dataset.embed === "hub");
+  }, []);
+  return embedded;
+}
 
 /** Framed by the hub: tell it which page is open (without the embed parameters), so a hub reload reopens it. */
 export function tellHubPage(path: string) {
