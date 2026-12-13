@@ -146,3 +146,44 @@ test("equal relevance ranks a seated selected item, then the higher score, then 
   assert.deepEqual(result.items.map(item => item.id), ["tie-selected", "tie-score", "tie-unseated", "tie-new"].map(id));
   assert.equal(result.total, 4);
 });
+
+test("brand spelling in a model query changes only the brand term in both sorts", async () => {
+  const group = `${T}-product`;
+  const insert = (key: string, direct: string, body = "", extra: string[] = []) =>
+    add(key, direct, body, { tags: [group, ...extra] });
+  await insert("wp", "oukitel wp68 air");
+  await insert("literal-cn", "欧奇 wp68 air");
+  await insert("bilingual", "oukitel 欧奇 wp68 air");
+  await insert("cross", "the oukitel wp68", "air");
+  await insert("different", "oukitel wp68 pro", "", ["entity:oukitel"]);
+  await insert("only-tag", "wp68 air", "", ["entity:oukitel"]);
+  await insert("other-brand", "doogee wp68 air");
+  await insert("dg", "doogee v max");
+  await insert("ule", "ulefone armor");
+  await insert("ule-alt", "优乐风 armor");
+  await insert("black", "blackview bv8100");
+  await insert("black-words", "black phone review bv8100");
+  await insert("joint-a", "unihertz tank");
+  await insert("joint-b", "8849 tank");
+  await insert("wildcard", "oukitel 56%_");
+  await insert("similar", "oukitel 5678");
+  for (const tab of ["time", "relevance"] as const) {
+    const check = async (q: string, keys: string[]) => {
+      const result = await loadPool({ ...query(q), tab, tag: group });
+      assert.equal(result.filters.q, q);
+      assert.equal(result.total, keys.length, `${tab} ${q}`);
+      assert.deepEqual(result.items.map(x => x.id).sort(), keys.map(id).sort());
+    };
+    const models = ["wp", "literal-cn", "bilingual", ...(tab === "relevance" ? ["cross"] : [])];
+    for (const q of ["欧奇 WP68 Air", "欧奇WP68 air", "WP68 Air 欧奇", "ＯＵＫＩＴＥＬ wp68 air"]) await check(q, models);
+    await check("道格 V Max", ["dg"]);
+    for (const q of ["欧乐风 Armor", "优乐风 Armor", "Ulefone Armor"]) await check(q, ["ule", "ule-alt"]);
+    await check("Black View BV8100", ["black"]);
+    await check("Unihertz / 8849 Tank", ["joint-a", "joint-b"]);
+    await check("8849/Unihertz Tank", ["joint-a", "joint-b"]);
+    await check("8849 Tank", ["joint-b"]);
+    await check("欧奇 56%_", ["wildcard"]);
+    await check("欧奇 WP68 unmatched", []);
+    await check("欧奇WP68 Air extra", []);
+  }
+});

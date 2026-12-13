@@ -69,27 +69,57 @@ export function searchTerms(q: string): string[] {
     .map((t) => t.replace(/[\\%_]/g, (m) => `\\${m}`));
 }
 
+type SearchTerm = string | string[];
+function like(col: ReturnType<typeof sql>, term: SearchTerm) {
+  return Array.isArray(term)
+    ? sql`${col} LIKE ANY(${term.map(t => "%" + t + "%")}::text[])`
+    : sql`${col} LIKE ${"%" + term + "%"}`;
+}
+
 /** Default search: subject, title or summary match (search_text), newest first. */
-export function directMatchCondition(terms: string[]) {
-  if (terms.length === 0) return sql``;
-  return terms.reduce((acc, t) => sql`${acc} AND p.search_text LIKE ${"%" + t + "%"}`, sql``);
+export function directMatchCondition(terms: SearchTerm[]) {
+  return terms.reduce((acc, t) => sql`${acc} AND ${like(sql`p.search_text`, t)}`, sql``);
 }
 
 // Only a whole, unambiguous company name gets a subject boost. Normalize width and
 // spacing for lookup, not for arbitrary queries such as model numbers or "AGM G2".
 const companyKey = (s: string) => s.normalize("NFKC").toLowerCase().replace(/\s+/g, "");
-const companies = new Map<string, { tag: string; name: string } | null>();
+const companies = new Map<string, { tag: string; name: string; spellings: string[] } | null>();
 for (const topic of TOPICS) {
   if (!topic.entityId) continue;
   const tag = `entity:${topic.entityId}`;
   // The wider editorial vocabulary also contains product families (Armor, Tank).
-  for (const name of [...topic.aliases, ...(ENTITIES[topic.entityId]?.orgNames ?? [])]) {
+  const names = [...topic.aliases, ...(ENTITIES[topic.entityId]?.orgNames ?? [])];
+  const simple = [...new Set(names.filter(n => /^[\p{L}\p{N}]+$/u.test(n)).map(n => n.toLowerCase()))];
+  for (const name of names) {
     const key = companyKey(name);
     if (!key) continue;
+    // Keep individual names in a shared topic distinct: "8849 Tank" still needs "8849".
+    const spellings = topic.name.includes("/") && !name.includes("/") ? [key] : simple;
     const prev = companies.get(key);
-    if (prev === undefined) companies.set(key, { tag, name });
+    if (prev === undefined) companies.set(key, { tag, name, spellings });
     else if (prev?.tag !== tag) companies.set(key, null);
   }
+}
+
+// In a longer query, alternatives apply only to the brand. Keep every other term
+// mandatory and never give a tag-only match. searchTerms has already capped this at six words.
+function modelTerms(words: string[]): SearchTerm[] {
+  const terms: SearchTerm[] = [];
+  for (let start = 0; start < words.length;) {
+    let end = words.length;
+    for (; end > start; end--) {
+      const phrase = words.slice(start, end).join(" ");
+      const company = companies.get(companyKey(phrase));
+      if (!company) continue;
+      const names = [...new Set([phrase, ...company.spellings])];
+      terms.push(names.length === 1 ? phrase : names);
+      break;
+    }
+    if (end === start) terms.push(words[end++]!);
+    start = end;
+  }
+  return terms;
 }
 
 /**
@@ -148,7 +178,8 @@ async function queryPool(query: PoolQuery, now: Date): Promise<PoolResponse> {
   const company = q ? companies.get(companyKey(q)) : null;
   // Search the registered spelling too: splitting "Rug One" into two substrings
   // would match unrelated text like "one rugged phone". Keep the reader's q in filters.
-  const terms = q ? searchTerms(company?.name ?? q) : [];
+  const words = q ? searchTerms(company?.name ?? q) : [];
+  const terms = company || words.length < 2 ? words : modelTerms(words);
   const entityTag = company?.tag ?? null;
   const filters = sql`${channelCondition(query.channel)} ${categoryCondition(query.category)} ${tagCondition(query.tag)}`;
   const offset = (page - 1) * POOL_PAGE_SIZE;
@@ -157,7 +188,6 @@ async function queryPool(query: PoolQuery, now: Date): Promise<PoolResponse> {
   // Searches go through pool_search (eligible items only): trigram indexes for longer terms, a small
   // table to scan for one- and two-character ones.
   const matchOrSubject = (text: ReturnType<typeof directMatchCondition>) => (entityTag ? sql`AND (p.tags @> ${[entityTag]}::text[] OR (TRUE ${text}))` : text);
-  const like = (col: ReturnType<typeof sql>, t: string) => sql`${col} LIKE ${"%" + t + "%"}`;
   const run = async (db: Db) => {
     if (!q) {
       // Page ids from the timeline index first, then the joins for those rows only.
@@ -176,7 +206,7 @@ async function queryPool(query: PoolQuery, now: Date): Promise<PoolResponse> {
       // For an unfiltered trigram search, match each indexed field separately. OR across fields
       // can make PostgreSQL scan every toasted body instead. Keep other searches inline so short
       // terms, additional terms and selective publication filters retain their existing plans.
-      const splitFields = terms.length === 1 && /[\p{L}\p{N}]{3}/u.test(terms[0]!)
+      const splitFields = terms.length === 1 && typeof terms[0] === "string" && /[\p{L}\p{N}]{3}/u.test(terms[0]!)
         && (!query.channel || query.channel === "all") && !query.category && !query.tag;
       const partScore = terms.reduce(
         (acc, t) => sql`${acc} + (CASE WHEN ${like(sql`ps.direct`, t)} THEN 3 ELSE 0 END) + (CASE WHEN ${like(sql`ps.body`, t)} THEN 1 ELSE 0 END)`,
