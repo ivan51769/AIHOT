@@ -22,6 +22,7 @@
       "name": "Ulefone（我方）",
       "group": "company",
       "entityId": "ulefone",
+      "aliases": ["优乐风"],
       "definition": "Ulefone Armor / Power Armor 等系列的新机、功能与渠道动向。"
     },
     {
@@ -36,6 +37,7 @@
       "name": "Doogee",
       "group": "company",
       "entityId": "doogee",
+      "aliases": ["道格"],
       "definition": "Doogee 三防手机与平板的新机、参数和促销。"
     },
     {
@@ -57,6 +59,7 @@
       "name": "Unihertz / 8849",
       "group": "company",
       "entityId": "unihertz",
+      "aliases": ["8849 / Unihertz"],
       "definition": "Unihertz 与 8849 Tank 系列的新机、投影/露营灯等特殊功能。"
     },
     {

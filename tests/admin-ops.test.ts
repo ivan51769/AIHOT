@@ -4,6 +4,8 @@
 import { tag, stub } from "./setup.ts";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
+import Fastify from "fastify";
+import { registerHubStatus } from "../apps/api/src/routes/hub-status.ts";
 import { after, test } from "node:test";
 import { closeDb, sql } from "@aihot/backend/db";
 import { config } from "@aihot/backend/config";
@@ -160,4 +162,33 @@ test("a push with no DingTalk form records a skip at an enabled DingTalk target"
   const out = await deliverContent({ subjectKind: "test", subjectId: `cardonly-${T}`, dedupeKey: `cardonly-${T}`, contentAt: new Date(), card: { any: 1 }, targetKey: key });
   assert.deepEqual(out, [{ target: key, status: "skipped" }]);
   config.dingtalkContentPushEnabled = false;
+});
+
+test("hub status is private, uncached and returns only operational summaries", async () => {
+  const app = Fastify();
+  registerHubStatus(app);
+  const secret = `status-test-${T}-fixture`;
+  const read = (key?: string) => app.inject({
+    method: "GET", url: "/api/hub/status", headers: key ? { "x-hub-status-key": key } : {},
+  });
+  try {
+    for (const [setting, supplied] of [["", secret], ["short", "short"], [secret, ""], [secret, secret.slice(0, -1) + "x"]] as const) {
+      setEnv("HUB_STATUS_KEY", setting);
+      const rejected = await read(supplied);
+      assert.equal(rejected.statusCode, 401);
+      assert.equal(rejected.headers["cache-control"], "no-store");
+      assert.equal(rejected.body, "Unauthorized");
+    }
+    setEnv("HUB_STATUS_KEY", secret);
+    const response = await read(secret);
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.headers["cache-control"], "no-store");
+    assert.ok(!response.body.includes(secret));
+    const body = response.json();
+    assert.deepEqual(Object.keys(body).sort(), ["articles", "calls", "checkedAt", "jobs", "models", "processes", "sources", "specs"]);
+    assert.ok(Number.isInteger(body.jobs.runs24h) && Number.isInteger(body.specs.devices));
+    for (const model of body.models) assert.deepEqual(Object.keys(model).sort(), ["key", "label", "model", "source"]);
+  } finally {
+    await app.close();
+  }
 });

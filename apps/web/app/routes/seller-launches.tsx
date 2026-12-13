@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router";
+import { beijingDate, beijingTime } from "@aihot/contracts/time";
 import { PhoneBar } from "../components/shell/PhoneBar";
 import type { Screen } from "../components/shell/screens";
 import { HUB_ORIGIN, useHubEmbed } from "../lib/local-state";
@@ -37,11 +38,10 @@ type Report = {
   provenance: { market: string; observedAt: string; rows: number; matched: number }[];
 };
 
-const clock = new Intl.DateTimeFormat("zh-CN", {
-  timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit",
-  hour: "2-digit", minute: "2-digit", hourCycle: "h23",
-});
-const time = (value?: string) => value && Number.isFinite(Date.parse(value)) ? clock.format(new Date(value)) : "—";
+function time(value?: string): string {
+  const instant = value ? Date.parse(value) : NaN;
+  return Number.isFinite(instant) ? `${beijingDate(instant).replaceAll("-", "/")} ${beijingTime(instant)}` : "—";
+}
 
 const control = "cursor-pointer rounded-control border border-line bg-surface px-3 py-1.5 font-medium hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-default disabled:opacity-45";
 const numeric = "whitespace-nowrap text-right tabular-nums";
