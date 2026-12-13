@@ -187,3 +187,36 @@ test("brand spelling in a model query changes only the brand term in both sorts"
     await check("欧奇WP68 Air extra", []);
   }
 });
+
+test("brand and model tokens do not match inside unrelated words, bigger numbers or years", async () => {
+  const group = `${T}-tokens`;
+  const row = (key: string, direct: string, body = "") => add("token-" + key, direct, body, { tags: [group] });
+  await row("non-brand", "a pragmatic mobile h6 review", "pragmatic g2");
+  await row("brand", "agm g2 guardian");
+  await row("longer", "agm g20");
+  await row("single-letter", "doogee v max 2 pro");
+  await row("embedded", "doogee smart living note 80 max");
+  await row("fraction", "unihertz titan 20 in 2026");
+  await row("number", "unihertz titan 2");
+  await row("partial", "oukitel wp68 air");
+  await row("partial-2", "oukitel wp680");
+  await row("body-only", "doogee", "v-max play");
+  await row("adjacent", "道格v max测评");
+  for (const tab of ["time", "relevance"] as const) {
+    const check = async (q: string, keys: string[]) => {
+      const found = await loadPool({ ...query(q), tab, tag: group });
+      assert.equal(found.total, keys.length, `${tab}: ${q}`);
+      assert.deepEqual(found.items.map(i => i.id).sort(), keys.map(key => id("token-" + key)).sort());
+    };
+    await check("AGM", ["brand", "longer"]);
+    await check("AGM G2", ["brand"]);
+    await check("AGM Mobile H6", []);
+    await check("欧奇 WP", ["partial", "partial-2"]);
+    await check("欧奇 WP68", ["partial"]);
+    await check("道格 V Max", ["single-letter", "adjacent", ...(tab === "relevance" ? ["body-only"] : [])]);
+    await check("Unihertz Titan 2", ["number"]);
+    await check("2 Titan Unihertz", ["number"]);
+  }
+  const ranked = (await loadPool(query("AGM"))).items.map(i => i.id);
+  assert.ok(ranked.includes(id("token-brand")) && !ranked.includes(id("token-non-brand")));
+});

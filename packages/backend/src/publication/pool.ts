@@ -69,11 +69,17 @@ export function searchTerms(q: string): string[] {
     .map((t) => t.replace(/[\\%_]/g, (m) => `\\${m}`));
 }
 
-type SearchTerm = string | string[];
+// Plain text keeps substring search. A named brand or short model code is a
+// group of spellings. Keep the indexed LIKE check before the ASCII boundary test.
+type SearchTerm = string | { spellings: string[] };
 function like(col: ReturnType<typeof sql>, term: SearchTerm) {
-  return Array.isArray(term)
-    ? sql`${col} LIKE ANY(${term.map(t => "%" + t + "%")}::text[])`
-    : sql`${col} LIKE ${"%" + term + "%"}`;
+  if (typeof term === "string") return sql`${col} LIKE ${"%" + term + "%"}`;
+  return term.spellings.map(s => {
+    const hit = sql`${col} LIKE ${"%" + s + "%"}`;
+    return /^[a-z0-9]+$/.test(s)
+      ? sql`(${hit} AND ${col} ~ ${"(^|[^a-z0-9])" + s + "([^a-z0-9]|$)"})`
+      : hit;
+  }).reduce((a, b) => sql`(${a} OR ${b})`);
 }
 
 /** Default search: subject, title or summary match (search_text), newest first. */
@@ -113,13 +119,19 @@ function modelTerms(words: string[]): SearchTerm[] {
       const company = companies.get(companyKey(phrase));
       if (!company) continue;
       const names = [...new Set([phrase, ...company.spellings])];
-      terms.push(names.length === 1 ? phrase : names);
+      terms.push({ spellings: names });
       break;
     }
-    if (end === start) terms.push(words[end++]!);
+    if (end === start) {
+      terms.push(words[start]!);
+      end++;
+    }
     start = end;
   }
-  return terms;
+  if (terms.every(t => typeof t === "string")) return terms;
+  // "V" must not match "living", or "2" a year. Keep letter prefixes like WP for WP68.
+  return terms.map(t => typeof t === "string" && /^(?:[a-z]|[a-z]*[0-9]+[a-z0-9]*)$/.test(t)
+    ? { spellings: [t] } : t);
 }
 
 /**
@@ -179,7 +191,9 @@ async function queryPool(query: PoolQuery, now: Date): Promise<PoolResponse> {
   // Search the registered spelling too: splitting "Rug One" into two substrings
   // would match unrelated text like "one rugged phone". Keep the reader's q in filters.
   const words = q ? searchTerms(company?.name ?? q) : [];
-  const terms = company || words.length < 2 ? words : modelTerms(words);
+  const terms = company
+    ? words.map(w => companies.get(w) ? { spellings: [w] } : w)
+    : modelTerms(words);
   const entityTag = company?.tag ?? null;
   const filters = sql`${channelCondition(query.channel)} ${categoryCondition(query.category)} ${tagCondition(query.tag)}`;
   const offset = (page - 1) * POOL_PAGE_SIZE;
@@ -206,7 +220,7 @@ async function queryPool(query: PoolQuery, now: Date): Promise<PoolResponse> {
       // For an unfiltered trigram search, match each indexed field separately. OR across fields
       // can make PostgreSQL scan every toasted body instead. Keep other searches inline so short
       // terms, additional terms and selective publication filters retain their existing plans.
-      const splitFields = terms.length === 1 && typeof terms[0] === "string" && /[\p{L}\p{N}]{3}/u.test(terms[0]!)
+      const splitFields = words.length === 1 && /[\p{L}\p{N}]{3}/u.test(words[0]!)
         && (!query.channel || query.channel === "all") && !query.category && !query.tag;
       const partScore = terms.reduce(
         (acc, t) => sql`${acc} + (CASE WHEN ${like(sql`ps.direct`, t)} THEN 3 ELSE 0 END) + (CASE WHEN ${like(sql`ps.body`, t)} THEN 1 ELSE 0 END)`,
@@ -217,8 +231,8 @@ async function queryPool(query: PoolQuery, now: Date): Promise<PoolResponse> {
       const matches = splitFields ? sql`
         SELECT coalesce(d.article_id, b.article_id) AS article_id,
           (CASE WHEN d.article_id IS NOT NULL THEN 3 ELSE 0 END) + (CASE WHEN b.article_id IS NOT NULL THEN 1 ELSE 0 END) AS part
-        FROM (SELECT article_id FROM pool_search WHERE direct LIKE ${"%" + terms[0]! + "%"}) d
-        FULL JOIN (SELECT article_id FROM pool_search WHERE body LIKE ${"%" + terms[0]! + "%"}) b ON b.article_id = d.article_id`
+        FROM (SELECT article_id FROM pool_search WHERE ${like(sql`direct`, terms[0]!)}) d
+        FULL JOIN (SELECT article_id FROM pool_search WHERE ${like(sql`body`, terms[0]!)}) b ON b.article_id = d.article_id`
         : sql`SELECT ps.article_id, (${partScore}) AS part FROM pool_search ps WHERE ${anyMatch}`;
       type RankedRow = Omit<ItemRow, "id"> & { id: string | null; rel: number; total: number };
       // Equal relevance: a seated selected item first, then the higher quality score, then the newest.
