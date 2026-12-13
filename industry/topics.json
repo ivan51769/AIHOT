@@ -22,7 +22,7 @@
       "name": "Ulefone（我方）",
       "group": "company",
       "entityId": "ulefone",
-      "aliases": ["优乐风"],
+      "aliases": ["优乐风", "欧乐风"],
       "definition": "Ulefone Armor / Power Armor 等系列的新机、功能与渠道动向。"
     },
     {
@@ -52,6 +52,7 @@
       "name": "Oukitel",
       "group": "company",
       "entityId": "oukitel",
+      "aliases": ["欧奇"],
       "definition": "Oukitel WP 系列等三防机的新机与大电池、特种功能。"
     },
     {

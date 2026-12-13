@@ -62,6 +62,48 @@ test("company relevance retains tag-only candidates, boosts and unique totals", 
   assert.deepEqual(multi.items.map(item => item.id), [id("company-text")], "only the whole company alias expands the candidates");
 });
 
+test("whole-brand searches find every tracked company without expanding model or product names", async () => {
+  const brands: Record<string, string[]> = {
+    ulefone: ["Ulefone", "优乐风", "欧乐风", "Ulefone(我方)"],
+    rugone: ["RugOne", "Rug One", "ＲｕｇＯｎｅ", "RugOne（我方）"],
+    doogee: ["Doogee", "道格", "ＤＯＯＧＥＥ"],
+    blackview: ["Blackview", "Black View"],
+    oukitel: ["OUKITEL", "欧奇", "Ouki Tel"],
+    unihertz: ["Unihertz", "8849", "Unihertz/8849", "８８４９ ／ Unihertz", "8849/Unihertz"],
+    agm: ["AGM", "AGM Mobile", "AGM　 MOBILE"],
+    hotwav: ["HOTWAV", "Hot Wav"],
+    cubot: ["Cubot", "ＣＵＢＯＴ"],
+    iiif150: ["IIIF150", "IIIF 150"],
+    fossibot: ["FossiBot", "Fossi Bot"],
+  };
+  for (const brand of Object.keys(brands)) {
+    await add(brand, "", "", { tags: [T, `entity:${brand}`] });
+  }
+  await add("noisy", "one rugged phone", "", { tags: [T] });
+  await add("mention", "fossibot in a review", "", { tags: [T] });
+  await add("hidden", "agm mobile", "", { tags: [T, "entity:agm"], visibility: "withdrawn" });
+  await add("brand-future", "", "", { tags: [T, "entity:agm"], future: true });
+  await add("filtered-out", "", "", { tags: ["entity:agm"] });
+  const mismatches: string[] = [];
+  for (const tab of ["time", "relevance"] as const) {
+    const find = (q: string) => loadPool({ ...query(q), tab, tag: T });
+    for (const [brand, names] of Object.entries(brands)) {
+      for (const name of names) {
+        const result = await find(name);
+        const expected = [brand, ...(brand === "fossibot" ? ["mention"] : [])].map(id).sort();
+        assert.equal(result.filters.q, name);
+        if (result.total !== expected.length || result.items.map(x => x.id).sort().join() !== expected.join()) {
+          mismatches.push(`${tab}: ${name}`);
+        }
+      }
+    }
+    for (const term of ["Armor", "Power Armor", "Tank", "AGM G2", "欧奇 WP", "8849/AGM", "道格 V Max", "F150"]) {
+      assert.equal((await find(term)).total, 0, `${term} must remain a text query`);
+    }
+  }
+  assert.deepEqual(mismatches, []);
+});
+
 test("relevance retains combined filters and literal LIKE characters", async () => {
   await add("filtered", "uv", "uv", { channel: "x", category: "industry", tags: [T] });
   await add("wrong-channel", "uv", "uv", { category: "industry", tags: [T] });

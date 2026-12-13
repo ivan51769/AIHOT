@@ -2,6 +2,7 @@
 import type { PoolResponse, TimelineFilters } from "@aihot/contracts/site";
 import { beijingDate, beijingMidnight } from "@aihot/contracts/time";
 import { one, sql, withCustomPlans, type Db } from "../db.ts";
+import { ENTITIES } from "../editorial/vocabulary.ts";
 import { cachedByKey, sharedSearch } from "../lib/cache.ts";
 import {
   categoryCondition, channelCondition, ITEM_COLUMNS, ITEM_FROM, seatHolders, tagCondition, toFeedItemSummary,
@@ -74,19 +75,21 @@ export function directMatchCondition(terms: string[]) {
   return terms.reduce((acc, t) => sql`${acc} AND p.search_text LIKE ${"%" + t + "%"}`, sql``);
 }
 
-const normalizeAlias = (value: string) => value.trim().replace(/\s+/g, " ").toLowerCase();
-
-/**
- * The company a whole query names: a company topic's slug, full name,
- * each part of "OpenAI / ChatGPT" and its other names. Then the search also takes the articles about
- * that company (their subject tag), so "claude" finds Anthropic's news that never writes the word.
- * Only the whole query counts: "deepseek v4" stays a text search, not all of DeepSeek.
- */
-function queryEntityTag(q: string): string | null {
-  const want = normalizeAlias(q);
-  if (!want) return null;
-  const topic = TOPICS.find((t) => t.entityId && t.aliases.some((a) => normalizeAlias(a) === want));
-  return topic ? `entity:${topic.entityId}` : null;
+// Only a whole, unambiguous company name gets a subject boost. Normalize width and
+// spacing for lookup, not for arbitrary queries such as model numbers or "AGM G2".
+const companyKey = (s: string) => s.normalize("NFKC").toLowerCase().replace(/\s+/g, "");
+const companies = new Map<string, { tag: string; name: string } | null>();
+for (const topic of TOPICS) {
+  if (!topic.entityId) continue;
+  const tag = `entity:${topic.entityId}`;
+  // The wider editorial vocabulary also contains product families (Armor, Tank).
+  for (const name of [...topic.aliases, ...(ENTITIES[topic.entityId]?.orgNames ?? [])]) {
+    const key = companyKey(name);
+    if (!key) continue;
+    const prev = companies.get(key);
+    if (prev === undefined) companies.set(key, { tag, name });
+    else if (prev?.tag !== tag) companies.set(key, null);
+  }
 }
 
 /**
@@ -142,8 +145,11 @@ async function queryPool(query: PoolQuery, now: Date): Promise<PoolResponse> {
   const page = Math.min(Math.max(query.page ?? 1, 1), POOL_MAX_PAGES);
   const q = query.q?.trim() || null;
   const tab = q && query.tab === "relevance" ? "relevance" : "time";
-  const terms = q ? searchTerms(q) : [];
-  const entityTag = q ? queryEntityTag(q) : null;
+  const company = q ? companies.get(companyKey(q)) : null;
+  // Search the registered spelling too: splitting "Rug One" into two substrings
+  // would match unrelated text like "one rugged phone". Keep the reader's q in filters.
+  const terms = q ? searchTerms(company?.name ?? q) : [];
+  const entityTag = company?.tag ?? null;
   const filters = sql`${channelCondition(query.channel)} ${categoryCondition(query.category)} ${tagCondition(query.tag)}`;
   const offset = (page - 1) * POOL_PAGE_SIZE;
   const cap = POOL_MAX_PAGES * POOL_PAGE_SIZE;

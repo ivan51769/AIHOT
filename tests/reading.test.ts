@@ -85,7 +85,10 @@ test("a query that names a company also finds the articles about it", async () =
   assert.ok(relevance.indexOf(about) >= 0 && relevance.indexOf(about) < relevance.indexOf(mention), "the subject ranks first");
   // Only the whole query names the company: a narrower search stays a text search.
   assert.ok(!(await search(`8849 ${T}-nothing`)).includes(about));
-  for (const [brand, name] of [["doogee", "道格"], ["ulefone", "优乐风"]] as const) {
+  for (const [brand, name] of [
+    ["doogee", "道格"], ["ulefone", "优乐风"], ["oukitel", "欧奇"], ["agm", "AGM Mobile"],
+    ["unihertz", "8849/Unihertz"], ["fossibot", "Ｆｏｓｓｉ Ｂｏｔ"],
+  ] as const) {
     const id = await report(MEDIA, { selected: false, hoursAgo: 2, subjects: [brand] });
     await publishArticle(id);
     assert.ok((await search(name)).includes(id), `${name} also finds tagged articles`);
