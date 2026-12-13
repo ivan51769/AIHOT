@@ -36,7 +36,7 @@ export function normBrand(brand: string): string {
 }
 
 export function normModel(model: string, brand: string): string {
-  let m = model.trim().replace(/\s+/g, " ");
+  let m = model.normalize("NFKC").trim().replace(/\s+/g, " ");
   if (m.toLowerCase().startsWith(`${brand.toLowerCase()} `)) m = m.slice(brand.length + 1).trim();
   return m.replace(/\s*(三防手机|三防平板|手机|平板|rugged (smart)?phone|rugged tablet)$/i, "").trim();
 }
@@ -98,7 +98,9 @@ export function normField(key: string, raw: string | null | undefined): string |
       if (/优惠码|折扣码|coupon|可省|立减|档位|level/i.test(v)) return null;
       break;
     case "headphoneJack":
-      return /^(有|无)$/.test(v) ? v : /\bno\b|without|无|没有|取消/i.test(v) ? "无" : "有";
+      if (/未说明|未提及|不确定|未知|不详|unknown|unspecified|not specified/i.test(v)) return null;
+      if (/\bno\b|without|无|没有|不支持|取消|不含/i.test(v)) return "无";
+      return /\byes\b|^有$|支持|配备|带有|保留|3\.5\s*mm/i.test(v) ? "有" : null;
     case "features":
       v = v.split("；").map((x) => x.trim()).filter(Boolean).slice(0, MAX_FEATURES).join("；");
       break;

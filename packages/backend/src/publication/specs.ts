@@ -2,21 +2,28 @@
 // article it came from. Only articles a reader can open (listed publications) are shown; the newest
 // article wins when several describe the same device, and its empty fields are filled from older ones.
 import type { SpecRow, SpecsResponse } from "@aihot/contracts/site";
-import { SPEC_FIELDS } from "@aihot/contracts/site";
+import { SPEC_FIELDS, specDeviceKey, specDisagrees } from "@aihot/contracts/site";
 import { sql } from "../db.ts";
 import { cached, type Cached } from "../lib/cache.ts";
 import { listedCondition } from "./scope.ts";
 import { normDevice } from "../lib/spec-format.ts";
 
-const key = (brand: string, model: string) => `${brand}|${model}`.toLowerCase().replace(/[\s\-_+]+/g, "");
+type Article = {
+  article_id: string; devices: Array<Record<string, string | null>>;
+  extracted_at: Date; title: string | null; published_at: Date | null;
+};
 
 async function readSpecs(): Promise<SpecsResponse> {
-  const rows = await sql<{ article_id: string; devices: Array<Record<string, string | null>>; extracted_at: Date; title: string | null; published_at: Date | null }[]>`
+  const rows = await sql<Article[]>`
     SELECT x.article_id, x.devices, x.extracted_at, p.title, p.published_at
     FROM spec_extractions x
     JOIN publications p ON p.article_id = x.article_id AND ${listedCondition(new Date())}
     WHERE jsonb_array_length(x.devices) > 0
-    ORDER BY coalesce(p.published_at, x.extracted_at) DESC`;
+    ORDER BY coalesce(p.published_at, x.extracted_at) DESC, x.article_id`;
+  return projectSpecs(rows);
+}
+
+export function projectSpecs(rows: Article[]): SpecsResponse {
   const byDevice = new Map<string, SpecRow>();
   let updatedAt: Date | null = null;
   for (const r of rows) {
@@ -25,19 +32,25 @@ async function readSpecs(): Promise<SpecsResponse> {
       // Rows read under older rules are shown in today's written form too.
       const d = normDevice(raw);
       if (!d) continue;
-      const k = key(d.brand!, d.model!);
+      const kind = d.kind === "平板" ? "平板" : "手机";
+      const k = specDeviceKey(d.brand!, d.model!, kind);
+      const source = { articleId: r.article_id, title: r.title ?? (d.brand + " " + d.model), date: r.published_at?.toISOString().slice(0, 10) };
       const existing = byDevice.get(k);
-      if (!existing) {
-        const fields: SpecRow["fields"] = {};
-        for (const f of SPEC_FIELDS) if (d[f] && f !== "status") fields[f] = d[f]!;
-        byDevice.set(k, {
-          brand: d.brand!, model: d.model!, kind: d.kind === "平板" ? "平板" : "手机", status: d.status ?? "—", fields,
-          source: { articleId: r.article_id, title: r.title ?? `${d.brand} ${d.model}`, date: r.published_at?.toISOString().slice(0, 10) },
-        });
-      } else {
-        // An older article only fills what the newer one left empty; its status is used when the newer had none.
-        if (existing.status === "—" && d.status) existing.status = d.status;
-        for (const f of SPEC_FIELDS) if (f !== "status" && d[f] && !existing.fields[f]) existing.fields[f] = d[f]!;
+      const row: SpecRow = existing ?? {
+        brand: d.brand!, model: d.model!, kind, status: "—", fields: {}, source,
+      };
+      if (!existing) byDevice.set(k, row);
+      for (const f of SPEC_FIELDS) {
+        const value = d[f];
+        if (!value) continue;
+        const prior = f === "status" ? row.status : row.fields[f];
+        if (!prior || prior === "—") {
+          if (f === "status") row.status = value;
+          else row.fields[f] = value;
+          if (row.source.articleId !== source.articleId) (row.sources ??= {})[f] = source;
+        } else if (specDisagrees(f, prior, value)) {
+          (row.conflicts ??= {})[f] ??= { value, source };
+        }
       }
     }
   }

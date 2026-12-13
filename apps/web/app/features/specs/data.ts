@@ -1,4 +1,4 @@
-// 竞品机型参数表（/specs）的数据。每一项都摘自站内一篇文章的原文，source 指向那篇文章；
+// 竞品机型参数表（/specs）的数据。source 指向站内文章，另行核对的厂商参数在核验详情单独标明；
 // 原文没写的参数留空，页面显示“—”（表示原文未提及，不等于没有），不要凭印象补。新增机型时照同样的规矩加一行。
 
 export interface DeviceSpec {
@@ -111,7 +111,7 @@ export const DEVICE_SPECS: DeviceSpec[] = [
     model: "G2 Guardian",
     kind: "手机",
     status: "在售",
-    chip: "5G",
+    chip: "Qualcomm QCM6490",
     display: "6.58 英寸 FHD+ 120 Hz",
     battery: "7,000 mAh",
     camera: "108 MP 后置",
@@ -154,7 +154,13 @@ export const DEVICE_SPECS: DeviceSpec[] = [
     model: "F115 Ultra",
     kind: "手机",
     status: "在售",
-    chip: "MediaTek Dimensity，5G",
+    chip: "MediaTek Dimensity 7100，5G",
+    display: "6.78 英寸 FHD+，120 Hz",
+    ram: "12 GB",
+    virtualRam: "最高扩展 24 GB",
+    storage: "256 GB",
+    charging: "33 W 快充",
+    os: "Android 16",
     battery: "20,000 mAh",
     camera: "64 MP 夜视 + 50 MP 主摄，32 MP 前置",
     features: "1200 m 激光测距，AI 助手",
@@ -176,9 +182,9 @@ export const DEVICE_SPECS: DeviceSpec[] = [
     model: "Titan 2",
     kind: "手机",
     status: "在售",
-    os: "Android 16；承诺升级到 Android 19，软件更新到 2030 年",
+    os: "计划支持至 Android 19，软件更新至 2030 年",
     price: "USD 489.99（2026-03-23 起）",
-    source: { articleId: "kl32hh1cch6b63rtrnpopwye8", title: "Unihertz Titan 2 更新：自 23 March 2026 起零售价调整为 USD 489.99，软件支持延长" },
+    source: { articleId: "kl32hh1cch6b63rtrnpopwye8", title: "Unihertz Titan 2 更新：自 23 March 2026 起零售价调整为 USD 489.99，软件支持延长", date: "2026-03-18" },
   },
   {
     brand: "DOOGEE",

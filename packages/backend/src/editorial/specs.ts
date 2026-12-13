@@ -2,6 +2,7 @@
 // failed or slow extraction never holds an article back. One row per article in spec_extractions; a
 // new revision of the article is read again. Runs on a schedule (apps/worker/src/schedules.ts).
 import { z } from "zod";
+import { specDeviceKey } from "@aihot/contracts/site";
 import { sql } from "../db.ts";
 import { chatJson } from "../providers/llm.ts";
 import { logError } from "../lib/log-error.ts";
@@ -58,7 +59,7 @@ export function cleanDevices(raw: unknown[]): ExtractedDevice[] {
     if (!parsed.success) continue;
     const d = normDevice(parsed.data);
     if (!d) continue;
-    const k = `${d.brand}|${d.model}`.toLowerCase().replace(/[\s\-_+]+/g, "");
+    const k = specDeviceKey(d.brand!, d.model!, d.kind);
     if (seen.has(k)) continue;
     seen.add(k);
     out.push(d);

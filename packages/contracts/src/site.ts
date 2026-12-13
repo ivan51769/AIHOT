@@ -545,13 +545,37 @@ export const SPEC_FIELDS = [
 ] as const;
 export type SpecField = (typeof SPEC_FIELDS)[number];
 
+export type SpecSource = { articleId: string; title: string; date?: string };
+export type SpecClaim = { value: string; source: SpecSource };
+
+/** Ignore spacing and hyphens, but keep model suffixes like Pro+ and device class. */
+export function specDeviceKey(brand: string, model: string, kind: string): string {
+  return [brand, model, kind].map(part => part.normalize("NFKC").toLowerCase().replace(/[\s_-]+/g, "")).join("|");
+}
+
+/** Different wording or an extra detail alone isn't a disagreement. */
+export function specDisagrees(field: SpecField, a: string, b: string): boolean {
+  const unit = field === "display" ? /(\d+(?:\.\d+)?)\s*(?:英寸|inch)/i
+    : field === "battery" ? /(\d+)\s*mAh/i
+    : field === "ram" || field === "storage" ? /(\d+)\s*GB/i : null;
+  if (!unit) return false;
+  const read = (value: string) => Number(unit.exec(value.replace(/(\d)[,，](?=\d{3}(?!\d))/g, "$1"))?.[1]);
+  if (/或|可选|另有|背屏|副屏|扩展内存|\/|\bor\b/i.test(a + " " + b) && field !== "display") return false;
+  if (field === "display" && [a, b].some(v => /背屏|副屏/.test(v) && !/主屏|主显示|[；，,]/.test(v))) return false;
+  const left = read(a), right = read(b);
+  return Number.isFinite(left) && Number.isFinite(right) && left !== right;
+}
+
 export interface SpecRow {
   brand: string;
   model: string;
   kind: "手机" | "平板";
   status: string;
   fields: Partial<Record<SpecField, string>>;
-  source: { articleId: string; title: string; date?: string };
+  source: SpecSource;
+  /** Only present when a field was filled from another article or needs review. */
+  sources?: Partial<Record<SpecField, SpecSource>>;
+  conflicts?: Partial<Record<SpecField, SpecClaim>>;
 }
 
 export interface SpecsResponse {

@@ -335,10 +335,29 @@
   display: none !important;
 }
 
-/* The spec table fills the hub's frame down to its edge: no page gap below it. */
+/* Leave space only for the phone tab bar and the safe area. */
+[data-embed="hub"] #main:has([data-specs-page]) { padding-bottom: calc(50px + env(safe-area-inset-bottom)); }
+[data-embed="hub"] [data-specs-page] { padding-bottom: 0; }
+.spec-toolbar > :is(button, select) {
+  min-width: 0;
+  min-height: 34px;
+  padding: 4px 8px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--line);
+  background-color: var(--surface);
+  color: var(--ink);
+}
+.spec-model { min-width: 116px; max-width: 152px; overflow-wrap: anywhere; box-shadow: 1px 0 var(--line); }
+.spec-review { padding: 0; }
 @media (min-width: 700px) {
   [data-embed="hub"] #main:has([data-specs-page]) { padding-bottom: 0; }
-  [data-embed="hub"] [data-specs-page] { padding-bottom: 12px; }
+  .spec-model { min-width: 156px; max-width: 220px; }
+}
+@media (max-width: 699px) {
+  .spec-toolbar { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; }
+  .spec-toolbar select:nth-child(3) { grid-row: 2; grid-column: 1; }
+  .spec-toolbar select:nth-child(4) { grid-row: 2; grid-column: 2 / 4; }
+  .spec-toolbar > :is(button, select) { min-height: 38px; }
 }
 
 @layer base {

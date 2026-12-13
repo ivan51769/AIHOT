@@ -73,3 +73,41 @@ test("one article naming a device twice keeps it once", () => {
   assert.equal(out.length, 1);
   assert.equal(out[0]!.battery, "10,000 mAh");
 });
+
+test("Plus models, phone and tablet remain distinct at extraction", () => {
+  const rows = cleanDevices(["Armor 34 Pro", "Armor 34 Pro+", "Armor 34 Pro＋"].map(model =>
+    ({ brand: "Ulefone", model, kind: "手机", battery: "11000mAh" })));
+  assert.equal(rows.length, 2);
+  assert.equal(rows[1]?.model, "Armor 34 Pro+");
+  assert.equal(cleanDevices([{brand:"A", model:"X1", kind:"手机"}, {brand:"A", model:"X1", kind:"平板"}]).length, 2);
+});
+
+test("ambiguous headphone availability stays unknown", () => {
+  assert.equal(normField("headphoneJack", "未说明是否支持"), null);
+  assert.equal(normField("headphoneJack", "支持 3.5 mm 接口"), "有");
+  assert.equal(normField("headphoneJack", "不支持"), "无");
+});
+
+test("a filled field keeps its own source and conflicting dimensions are surfaced", async () => {
+  const { projectSpecs } = await import("@aihot/backend/publication/specs");
+  const source = (day: string, model: string, fields: Record<string,string>) => ({
+    article_id: day, title: "新闻", published_at: new Date(day), extracted_at: new Date(day),
+    devices: [{brand: "DOOGEE", model, kind: "手机", ...fields}],
+  });
+  const out = projectSpecs([
+    source("2026-12-13", "Note 80 Max", {display:"7.2 英寸窄边框主屏；1.8 英寸智能背屏"}),
+    source("2026-11-11", "Note80 Max", {battery:"8000mAh", display:"7.14 英寸，120 Hz"}),
+    source("2026-11-01", "Note80 Max+", {battery:"10000mAh"}),
+  ]);
+  assert.equal(out.devices.length, 2);
+  const first = out.devices[0]!;
+  assert.equal(first.fields.battery, "8,000 mAh");
+  assert.equal(first.sources?.battery?.articleId, "2026-11-11");
+  assert.equal(first.conflicts?.display?.source.articleId, "2026-11-11");
+  assert.equal(first.conflicts?.battery, undefined);
+  const similar = projectSpecs([
+    source("2026-11-12", "A", {display:"6.38 英寸 16:10", battery:"6500mAh"}),
+    source("2026-11-11", "A", {display:"6.38 英寸，16:10", battery:"6,500 mAh"}),
+  ]);
+  assert.equal(similar.devices[0]!.conflicts, undefined);
+});
