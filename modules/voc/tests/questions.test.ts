@@ -167,28 +167,28 @@ test("Day 6 Q1/Q2/Q3/Q4/Q6 metrics match underlying voc_feedback_tags SQL 100% a
   assert.equal(qRes.statusCode, 200);
   const q = qRes.json() as VocQuestionsResponse;
 
-  // SQL 一致性核验
+  // SQL 一致性核验（受控主题键自动归并）
   assert.equal(q.q1ProsCons.denominator, 4);
-  assert.equal(q.q1ProsCons.pros[0]?.issueKey, "battery_long_life");
+  assert.equal(q.q1ProsCons.pros[0]?.issueKey, "battery_life");
   assert.equal(q.q1ProsCons.pros[0]?.count, 1);
-  assert.equal(q.q1ProsCons.cons[0]?.issueKey, "too_heavy");
+  assert.equal(q.q1ProsCons.cons[0]?.issueKey, "weight_bulk");
   assert.equal(q.q1ProsCons.cons[0]?.count, 2);
   assert.equal(q.q1ProsCons.cons[0]?.lowSample, true);
 
-  assert.equal(q.q2NextGen.improve[0]?.featureKey, "reduce_weight");
+  assert.equal(q.q2NextGen.improve[0]?.featureKey, "weight_bulk");
   assert.equal(q.q2NextGen.improve[0]?.count, 2);
   assert.equal(q.q2NextGen.improve[0]?.postPurchaseCount, 2);
-  assert.equal(q.q2NextGen.add[0]?.featureKey, "wireless_charging");
+  assert.equal(q.q2NextGen.add[0]?.featureKey, "battery_life");
 
-  // Q3 购前关注与购后不满同时命中 too_heavy -> expectationGap = true
-  assert.equal(q.q3Journey.prePurchaseFocus[0]?.issueKey, "too_heavy");
+  // Q3 购前关注与购后不满同时命中 weight_bulk -> expectationGap = true
+  assert.equal(q.q3Journey.prePurchaseFocus[0]?.issueKey, "weight_bulk");
   assert.equal(q.q3Journey.prePurchaseFocus[0]?.expectationGap, true);
-  assert.equal(q.q3Journey.postPurchasePain[0]?.issueKey, "too_heavy");
+  assert.equal(q.q3Journey.postPurchasePain[0]?.issueKey, "weight_bulk");
   assert.equal(q.q3Journey.postPurchasePain[0]?.expectationGap, true);
 
-  // Q4 跨国跨平台复发：too_heavy 在 DE(Amazon) + US(Reddit) 出现 -> >=2国 && >=2平台
+  // Q4 跨国跨平台复发：weight_bulk 在 DE(Amazon) + US(Reddit) 出现 -> >=2国 && >=2平台
   assert.equal(q.q4Recurrence.items.length, 1);
-  assert.equal(q.q4Recurrence.items[0]?.issueKey, "too_heavy");
+  assert.equal(q.q4Recurrence.items[0]?.issueKey, "weight_bulk");
   assert.equal(q.q4Recurrence.items[0]?.countryCount, 2);
   assert.equal(q.q4Recurrence.items[0]?.platformCount, 2);
 

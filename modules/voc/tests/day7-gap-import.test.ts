@@ -143,8 +143,8 @@ test("Day 7 Q5 competitor gap matrix aggregates Blackview/Oukitel/Doogee gaps ag
   registerVocRoutes(app);
   const qRes = await app.inject({ method: "GET", url: "/api/voc/questions" });
   const q = qRes.json() as VocQuestionsResponse;
-  const laser = q.q5CompetitorGap.items.find((i) => i.topicKey === "laser_rangefinder");
-  assert.ok(laser, "expected laser_rangefinder in Q5 competitor gap matrix");
+  const laser = q.q5CompetitorGap.items.find((i) => i.topicKey === "ports_hardware_io");
+  assert.ok(laser, "expected ports_hardware_io (canonicalized from laser_rangefinder) in Q5 competitor gap matrix");
   assert.ok(laser.totalCompetitorMentions >= 3);
   assert.equal(laser.ownPositiveCount, 0);
   await app.close();

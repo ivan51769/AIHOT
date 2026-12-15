@@ -1,5 +1,34 @@
 import type { Db } from "@aihot/backend/db";
 import { VOC_BRAND_LABELS, type VocBrand } from "../catalog.ts";
+import { canonicalizeTopic } from "../extract/topics.ts";
+
+/** 无需重调模型，将历史已落库的 voc_feedback_tags 本地重归并到受控主题键与标准中文主题名 */
+export async function recanonicalizeExistingTags(db: Db): Promise<{ scanned: number; updated: number }> {
+  const rows = await db<{
+    id: number;
+    tag_type: string;
+    dimension: string | null;
+    issue_key: string;
+    label_zh: string;
+  }[]>`
+    SELECT id, tag_type, dimension, issue_key, label_zh
+    FROM voc_feedback_tags
+    WHERE tag_type IN ('aspect', 'next_gen', 'competitor_gap')
+  `;
+  let updated = 0;
+  for (const r of rows) {
+    const canon = canonicalizeTopic(r.issue_key, r.label_zh, r.dimension);
+    if (canon.topicKey !== r.issue_key || canon.topicLabelZh !== r.label_zh) {
+      await db`
+        UPDATE voc_feedback_tags
+        SET issue_key = ${canon.topicKey}, label_zh = ${canon.topicLabelZh}
+        WHERE id = ${r.id}
+      `;
+      updated++;
+    }
+  }
+  return { scanned: rows.length, updated };
+}
 
 export interface VocQuestionsQuery {
   from?: string;

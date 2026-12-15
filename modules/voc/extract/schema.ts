@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CANONICAL_TOPIC_KEYS_PROMPT_LIST } from "./topics.ts";
 
 export const VOC_DIMENSIONS = [
   "battery_charging",
@@ -74,7 +75,7 @@ export type VocAspect = z.infer<typeof vocAspectSchema>;
 export type VocNextGenRequest = z.infer<typeof vocNextGenRequestSchema>;
 export type VocBrandPillarTag = z.infer<typeof vocBrandPillarTagSchema>;
 
-export const VOC_EXTRACT_PROMPT_VERSION = "voc-extract-v1.1";
+export const VOC_EXTRACT_PROMPT_VERSION = "voc-extract-v1.2";
 
 export const VOC_EXTRACT_SYSTEM_PROMPT = `You are a multilingual rugged-smartphone Voice of Customer (VoC) analyst for Ulefone, RugOne, Blackview, Oukitel, and Doogee.
 Return ONLY a single valid JSON object with EXACTLY these top-level keys (no markdown fences, no extra prose):
@@ -89,16 +90,16 @@ Return ONLY a single valid JSON object with EXACTLY these top-level keys (no mar
     {
       "dimension": "battery_charging" | "ruggedness_drop_water" | "thermal_night_vision" | "camera_photo" | "display_screen" | "weight_ergonomics" | "performance_soc" | "network_5g_gps" | "audio_speaker" | "os_software_update" | "after_sales_warranty" | "price_value" | "accessories_ecosystem" | "delivery_packaging" | "brand_trust" | "other",
       "polarity": "positive" | "negative" | "neutral",
-      "issue_key": "snake_case_english_key",
-      "label_zh": "简短中文标签",
+      "issue_key": "one of the controlled topic keys below",
+      "label_zh": "简短中文说明",
       "evidence_quote": "EXACT verbatim substring copied from Original Text"
     }
   ],
   "next_gen_requests": [
     {
       "action": "add" | "remove" | "improve",
-      "feature_key": "snake_case_english_key",
-      "feature_zh": "简短中文需求描述",
+      "feature_key": "one of the controlled topic keys below",
+      "feature_zh": "简短中文需求说明",
       "evidence_quote": "EXACT verbatim substring copied from Original Text"
     }
   ],
@@ -116,6 +117,9 @@ Return ONLY a single valid JSON object with EXACTLY these top-level keys (no mar
     "evidence_quote": null
   }
 }
+
+Controlled topic keys (MUST use one of these for issue_key, feature_key, and gap_topic_key):
+${CANONICAL_TOPIC_KEYS_PROMPT_LIST}, other_general (其他综合反馈)
 
 Strict Rules:
 1. Translate title_zh, summary_zh, label_zh, feature_zh, gap_summary_zh into Simplified Chinese.

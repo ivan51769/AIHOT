@@ -2,6 +2,7 @@ import type { Db } from "@aihot/backend/db";
 import { chatJson } from "@aihot/backend/providers/llm";
 import { rejectReceivedResponse } from "@aihot/backend/providers/receipts";
 import { verifyExtractionGrounding } from "./grounding.ts";
+import { canonicalizeTopic } from "./topics.ts";
 import {
   VOC_EXTRACT_PROMPT_VERSION,
   VOC_EXTRACT_SYSTEM_PROMPT,
@@ -181,14 +182,15 @@ export async function persistExtraction(
   let tagCount = 0;
 
   for (const asp of extraction.aspects) {
+    const canon = canonicalizeTopic(asp.issue_key, asp.label_zh, asp.dimension);
     await db`
       INSERT INTO voc_feedback_tags (
         feedback_id, tag_type, dimension, action_or_pillar, issue_key, polarity,
         label_zh, evidence_quote, brand, model_id, country_code, channel_category, published_date
       )
       VALUES (
-        ${row.id}, 'aspect', ${asp.dimension}, NULL, ${asp.issue_key}, ${asp.polarity},
-        ${asp.label_zh}, ${asp.evidence_quote}, ${row.brand}, ${row.model_id},
+        ${row.id}, 'aspect', ${asp.dimension}, NULL, ${canon.topicKey}, ${asp.polarity},
+        ${canon.topicLabelZh}, ${asp.evidence_quote}, ${row.brand}, ${row.model_id},
         ${row.country_code}, ${row.channel_category}, ${publishedDate}::date
       )
     `;
@@ -196,14 +198,15 @@ export async function persistExtraction(
   }
 
   for (const req of extraction.next_gen_requests) {
+    const canon = canonicalizeTopic(req.feature_key, req.feature_zh);
     await db`
       INSERT INTO voc_feedback_tags (
         feedback_id, tag_type, dimension, action_or_pillar, issue_key, polarity,
         label_zh, evidence_quote, brand, model_id, country_code, channel_category, published_date
       )
       VALUES (
-        ${row.id}, 'next_gen', NULL, ${req.action}, ${req.feature_key}, NULL,
-        ${req.feature_zh}, ${req.evidence_quote}, ${row.brand}, ${row.model_id},
+        ${row.id}, 'next_gen', NULL, ${req.action}, ${canon.topicKey}, NULL,
+        ${canon.topicLabelZh}, ${req.evidence_quote}, ${row.brand}, ${row.model_id},
         ${row.country_code}, ${row.channel_category}, ${publishedDate}::date
       )
     `;
@@ -227,14 +230,15 @@ export async function persistExtraction(
 
   const gap = extraction.competitor_gap_signal;
   if (gap.is_unmet_need && gap.gap_topic_key && gap.gap_summary_zh && gap.evidence_quote) {
+    const canon = canonicalizeTopic(gap.gap_topic_key, gap.gap_summary_zh);
     await db`
       INSERT INTO voc_feedback_tags (
         feedback_id, tag_type, dimension, action_or_pillar, issue_key, polarity,
         label_zh, evidence_quote, brand, model_id, country_code, channel_category, published_date
       )
       VALUES (
-        ${row.id}, 'competitor_gap', NULL, 'gap', ${gap.gap_topic_key}, 'negative',
-        ${gap.gap_summary_zh}, ${gap.evidence_quote}, ${row.brand}, ${row.model_id},
+        ${row.id}, 'competitor_gap', NULL, 'gap', ${canon.topicKey}, 'negative',
+        ${canon.topicLabelZh}, ${gap.evidence_quote}, ${row.brand}, ${row.model_id},
         ${row.country_code}, ${row.channel_category}, ${publishedDate}::date
       )
     `;

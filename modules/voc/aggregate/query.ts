@@ -21,6 +21,7 @@ export interface VocOverviewResponse {
     pendingCount: number;
     officialNewsCount: number;
     youtubeConnected: boolean;
+    redditConnected: boolean;
     lowSample: boolean;
     hasDemoData: boolean;
     demoMentionsCount: number;
@@ -460,6 +461,7 @@ export async function queryVocOverview(db: Db, q: VocOverviewQuery): Promise<Voc
       pendingCount: pendingRow[0]?.cnt ?? 0,
       officialNewsCount: officialRow[0]?.cnt ?? 0,
       youtubeConnected: Boolean(process.env.YOUTUBE_API_KEY?.trim()),
+      redditConnected: Boolean(process.env.REDDIT_CLIENT_ID?.trim() && process.env.REDDIT_CLIENT_SECRET?.trim()),
       lowSample: totalMentions < 10,
       hasDemoData: demoMentionsCount > 0,
       demoMentionsCount,
