@@ -2,10 +2,11 @@
 // proxied to the api process, so one port serves the whole site; a reverse proxy in front may also send
 // them to the api directly.
 import { createReadStream } from "node:fs";
-import { stat } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { createServer } from "node:http";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { brotliCompressSync, constants as zlibConstants, gzipSync } from "node:zlib";
 import { createRequestListener } from "@react-router/node";
 import type { ServerBuild } from "react-router";
 import { isApiOwned, isPrivatePage, resolveRedirect } from "@aihot/contracts/http-policy";
@@ -51,8 +52,24 @@ const ssr = createRequestListener({ build: { ...build, routes }, mode: "producti
 
 class BadRequest extends Error {}
 
+const COMPRESSIBLE_EXTS = new Set([".js", ".css", ".svg", ".json", ".txt", ".webmanifest"]);
+const COMPRESS_MIN_BYTES = 1024;
+const COMPRESSED_CACHE_MAX = 64;
+const compressedCache = new Map<string, Buffer>();
+
+function pickStaticEncoding(acceptEncoding: string | undefined): "br" | "gzip" | null {
+  if (!acceptEncoding) return null;
+  if (/\bbr\b/i.test(acceptEncoding)) return "br";
+  if (/\bgzip\b/i.test(acceptEncoding)) return "gzip";
+  return null;
+}
+
 /** Hashed build assets are immutable; anything else from the client build gets a short cache. */
-async function serveStatic(pathname: string, res: import("node:http").ServerResponse): Promise<boolean> {
+async function serveStatic(
+  req: import("node:http").IncomingMessage,
+  pathname: string,
+  res: import("node:http").ServerResponse,
+): Promise<boolean> {
   if (pathname.includes("..") || pathname.endsWith("/")) return false;
   let decoded: string;
   try {
@@ -64,13 +81,40 @@ async function serveStatic(pathname: string, res: import("node:http").ServerResp
   if (!file.startsWith(CLIENT_DIR)) return false;
   const info = await stat(file).catch(() => null);
   if (!info?.isFile()) return false;
+  const ext = path.extname(file);
   const immutable = pathname.startsWith("/assets/");
-  res.writeHead(200, {
-    "Content-Type": TYPES[path.extname(file)] ?? "application/octet-stream",
-    "Content-Length": info.size,
+  const headers: import("node:http").OutgoingHttpHeaders = {
+    "Content-Type": TYPES[ext] ?? "application/octet-stream",
     "Cache-Control": immutable ? "public, max-age=31536000, immutable" : "public, max-age=3600",
     "X-Content-Type-Options": "nosniff",
-  });
+  };
+  const encoding = COMPRESSIBLE_EXTS.has(ext) && info.size >= COMPRESS_MIN_BYTES
+    ? pickStaticEncoding(typeof req.headers["accept-encoding"] === "string" ? req.headers["accept-encoding"] : undefined)
+    : null;
+  if (encoding) {
+    const cacheKey = `${encoding}:${file}:${info.mtimeMs}`;
+    let payload = compressedCache.get(cacheKey);
+    if (!payload) {
+      const raw = await readFile(file);
+      payload = encoding === "br"
+        ? brotliCompressSync(raw, { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 5 } })
+        : gzipSync(raw, { level: 6 });
+      if (compressedCache.size >= COMPRESSED_CACHE_MAX) compressedCache.delete(compressedCache.keys().next().value!);
+      compressedCache.set(cacheKey, payload);
+    }
+    headers["Content-Encoding"] = encoding;
+    headers["Vary"] = "Accept-Encoding";
+    headers["Content-Length"] = payload.byteLength;
+    res.writeHead(200, headers);
+    res.end(req.method === "HEAD" ? undefined : payload);
+    return true;
+  }
+  headers["Content-Length"] = info.size;
+  res.writeHead(200, headers);
+  if (req.method === "HEAD") {
+    res.end();
+    return true;
+  }
   createReadStream(file).pipe(res);
   return true;
 }
@@ -159,7 +203,7 @@ async function handle(req: import("node:http").IncomingMessage, res: import("nod
     return proxyToApi(req, res, { "x-forwarded-for": client, "x-real-ip": client });
   }
 
-  if ((req.method === "GET" || req.method === "HEAD") && pathname.includes(".") && (await serveStatic(pathname, res))) return;
+  if ((req.method === "GET" || req.method === "HEAD") && pathname.includes(".") && (await serveStatic(req, pathname, res))) return;
   pageResponse(req, res);
   return ssr(req, res);
 }

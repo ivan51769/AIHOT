@@ -91,5 +91,9 @@ export async function selectedContent(articleId: string, now = new Date()): Prom
   if (!PUSH_TIERS.includes(r.source_tier)) return { status: "skipped", reason: "not a first-party source" };
   if (r.backfill || now.getTime() - r.timeline_at.getTime() > MAX_AGE_MS) return { status: "skipped", reason: "not live" };
 
+  // 剔除仅含链接（含中文路径 URL）而无实质正文文字的卡片，防止空卡片推入群聊（源自上游 AIHOT e6df5b0）
+  const words = `${r.title}\n${r.summary ?? ""}`.replace(/https?:\/\/[^\s<>"“”‘’、。，；：！？（）【】《》…—–]+/giu, " ");
+  if (!/[\p{L}\p{N}]/u.test(words)) return { status: "skipped", reason: "no card text" };
+
   return { status: "ready", article: r, card: card(r), dingtalk: dingtalk(r) };
 }

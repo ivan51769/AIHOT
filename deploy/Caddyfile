@@ -7,5 +7,8 @@
 	header ?X-Content-Type-Options "nosniff"
 	header ?Referrer-Policy "strict-origin-when-cross-origin"
 	header ?Permissions-Policy "camera=(), microphone=(), geolocation=()"
-	reverse_proxy web:3000
+	reverse_proxy web:3000 {
+		# 显式传递真实客户端 IP，避免外部伪造 X-Real-IP 绕过限流（源自上游 AIHOT 6ec8744 / c2a92eb）
+		header_up X-Real-IP {client_ip}
+	}
 }

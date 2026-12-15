@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Link, redirect, useLoaderData, useNavigation, useSearchParams } from "react-router";
 import type { Route } from "./+types/all";
 import type { PoolResponse } from "@aihot/contracts/site";
@@ -14,7 +14,7 @@ import { DayList, Pagination } from "../features/feed/DayList";
 import { EmptyState } from "../components/ui/Page";
 import { IconSearch } from "../components/icons";
 import { PhoneBar } from "../components/shell/PhoneBar";
-import { isPhone, type Screen } from "../components/shell/screens";
+import { isPhone, useIsPhone, type Screen } from "../components/shell/screens";
 import { openSearch } from "../features/search/SearchOverlay";
 import { addRecentSearch } from "../lib/local-state";
 
@@ -74,6 +74,9 @@ export default function AllPage() {
   const { data } = useLoaderData<typeof loader>();
   const [params] = useSearchParams();
   const navigation = useNavigation();
+  const [hydrated, setHydrated] = useState(false);
+  const phone = useIsPhone();
+  useEffect(() => setHydrated(true), []);
   const f = data.filters;
   const busy = navigation.state === "loading" && navigation.location?.pathname === "/all";
   const keep = filterParams(f);
@@ -87,6 +90,8 @@ export default function AllPage() {
   const shownTag = f.tag ? displayTag(f.tag) : null;
   const title = f.q ? `搜索“${f.q}”` : f.tag ? (shownTag ? `#${shownTag}` : "标签筛选") : null;
   const updated = beijingTime(data.freshness);
+  const homeHref = listPath("/", keep);
+  const allHref = listPath("/all", keep);
   // Searches are remembered in this browser for the phone search (listed in the privacy notice).
   useEffect(() => {
     if (f.q) addRecentSearch(f.q);
@@ -98,8 +103,8 @@ export default function AllPage() {
 
   return (
     <div className="pb-6">
-      {/* Phones: the feed bar, or for a search the query (tap to change it) and back to 全部. */}
-      {f.q ? (
+      {/* 移动端：顶部切换与搜索条；桌面端水合后跳过隐藏的移动端顶栏 DOM */}
+      {(!hydrated || phone) && (f.q ? (
         <PhoneBar
           back={{ to: "/all", label: "全部" }}
           actions={<FilterButton base="/all" category={f.category} channel={f.channel} />}
@@ -112,15 +117,31 @@ export default function AllPage() {
         />
       ) : (
         <FeedBar base="/all" category={f.category} channel={f.channel} />
-      )}
-      <ActiveFilters base="/all" category={f.category} channel={f.channel} tag={f.tag} />
+      ))}
 
-      {/* Desktop, as on 精选: the title, then one filter row with the search field aligned on the right. */}
-      <h1 className="sr-only lg:not-sr-only lg:text-ui-heading-plus lg:font-semibold lg:leading-[1.3] lg:text-ink">{title ?? ALL_TITLE}</h1>
-      <div className="mb-2.5 mt-2.5 hidden items-center justify-between gap-3 lg:flex">
-        <CategoryTabs base="/all" category={f.category} channel={f.channel} layoutId="all-cat-desk" className="min-w-0" />
-        <SearchField defaultValue={f.q ?? ""} keep={keep} />
+      {/* 桌面端：标题与视图切换胶囊，下方为筛选与搜索栏 */}
+      <div className="lg:flex lg:items-center lg:justify-between lg:gap-3">
+        <h1 className="sr-only lg:not-sr-only lg:text-ui-heading-plus lg:font-semibold lg:leading-[1.3] lg:text-ink">{title ?? ALL_TITLE}</h1>
+        <div className="hidden lg:block">
+          <PillTabs
+            size="xs"
+            layoutId="feed-scope-desk"
+            label="切换精选与全部动态"
+            active="all"
+            items={[
+              { key: "featured", label: "精选", to: homeHref, prefetchOnPress: true },
+              { key: "all", label: "全部动态", to: allHref, prefetchOnPress: true },
+            ]}
+          />
+        </div>
       </div>
+      {(!hydrated || !phone) && (
+        <div className="mb-2.5 mt-2.5 hidden items-center justify-between gap-3 lg:flex">
+          <CategoryTabs base="/all" category={f.category} channel={f.channel} layoutId="all-cat-desk" className="min-w-0" />
+          <SearchField defaultValue={f.q ?? ""} keep={keep} />
+        </div>
+      )}
+      <ActiveFilters base="/all" category={f.category} channel={f.channel} tag={f.tag} query={f.q} />
 
       {f.q && (
         <div className="mb-3 mt-1 flex flex-wrap items-center justify-between gap-2 lg:mt-0">

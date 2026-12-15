@@ -137,27 +137,58 @@ function FilterSheet({ open, onClose, base, active }: { open: boolean; onClose: 
   );
 }
 
-/** Phones: the filter and tag in use as chips under the bar; each one clears itself when tapped. */
-export function ActiveFilters({ base, category, channel, tag }: { base: string; category: CategoryKey | null; channel: ChannelKey; tag: string | null }) {
+/** 已选筛选条件标签栏：桌面端与移动端均可清晰查看当前条件并一键重置。 */
+export function ActiveFilters({
+  base,
+  category,
+  channel,
+  tag,
+  query,
+}: {
+  base: string;
+  category: CategoryKey | null;
+  channel: ChannelKey;
+  tag: string | null;
+  query?: string | null;
+}) {
   const [params] = useSearchParams();
   const label = channel === "firstParty" ? CHANNEL_LABELS.firstParty : category ? CATEGORY_LABELS[category] : null;
   const shownTag = tag ? displayTag(tag) : null;
-  if (!label && !tag) return null;
-  const chip = "inline-flex min-h-11 max-w-full items-center gap-1 rounded-full bg-accent-soft pl-3 pr-2 text-ui-label font-medium text-accent transition-opacity active:opacity-60";
+  const hasQuery = Boolean(query && query.trim());
+  const activeCount = Number(Boolean(label)) + Number(Boolean(tag)) + Number(hasQuery);
+  if (activeCount === 0) return null;
+  const chip = "inline-flex min-h-11 max-w-full items-center gap-1 rounded-full bg-accent-soft pl-3 pr-2 text-ui-label font-medium text-accent transition-[opacity,transform,background-color] duration-150 hover:bg-accent-softer active:scale-[0.98] active:opacity-70 lg:min-h-7 lg:pl-2.5 lg:pr-1.5 lg:text-ui-caption";
   const clearFilter = hrefWith(base, params, { category: null, channel: null });
   const clearTag = hrefWith(base, params, { tag: null });
+  const clearQuery = hrefWith(base, params, { q: null, tab: null });
+  const resetAll = hrefWith(base, params, { category: null, channel: null, tag: null, q: null, tab: null });
   return (
-    <div className="flex flex-wrap gap-2 pb-3 pt-1 lg:hidden">
+    <div className="anim-fade-in flex flex-wrap items-center gap-2 pb-2.5 pt-1 lg:pb-2 lg:pt-0" aria-label="当前筛选条件">
       {label && (
         <Link to={clearFilter} rel={clearFilter.includes("?") ? "nofollow" : undefined} aria-label={`取消筛选：${label}`} className={chip}>
           只看{label}
-          <IconClose size={14} strokeWidth={2} />
+          <IconClose size={13} strokeWidth={2} />
         </Link>
       )}
       {tag && (
         <Link to={clearTag} rel={clearTag.includes("?") ? "nofollow" : undefined} aria-label={shownTag ? `取消标签：${shownTag}` : "取消标签筛选"} className={chip}>
           <span className="truncate">{shownTag ? `#${shownTag}` : "标签筛选"}</span>
-          <IconClose size={14} strokeWidth={2} className="shrink-0" />
+          <IconClose size={13} strokeWidth={2} className="shrink-0" />
+        </Link>
+      )}
+      {hasQuery && (
+        <Link to={clearQuery} rel={clearQuery.includes("?") ? "nofollow" : undefined} aria-label={`清除搜索词：${query}`} className={chip}>
+          <span className="max-w-[14rem] truncate">关键词：{query}</span>
+          <IconClose size={13} strokeWidth={2} className="shrink-0" />
+        </Link>
+      )}
+      {activeCount >= 1 && (
+        <Link
+          to={resetAll}
+          rel={resetAll.includes("?") ? "nofollow" : undefined}
+          className="inline-flex min-h-11 items-center rounded-full px-2.5 text-ui-label text-ink-3 transition-colors hover:bg-well hover:text-ink lg:min-h-7 lg:text-ui-caption"
+        >
+          重置筛选
         </Link>
       )}
     </div>
@@ -209,6 +240,13 @@ export function SearchField({ defaultValue = "", keep = {} }: { defaultValue?: s
         name="q"
         value={value}
         onChange={(e) => setValue(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            e.preventDefault();
+            if (value) setValue("");
+            else e.currentTarget.blur();
+          }
+        }}
         placeholder="搜索标题、摘要…"
         maxLength={200}
         autoComplete="off"

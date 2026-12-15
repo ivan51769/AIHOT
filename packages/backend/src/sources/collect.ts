@@ -613,15 +613,33 @@ const shardMinutes = (mode: string, uses: readonly string[]) => X_SHARD_MINUTES[
 const paidListing = sql`coalesce(config->>'url', '') LIKE 'https://r.jina.ai/%'`;
 /** They are not looked at more than hourly: busy ones would outrun Jina's daily budget. */
 const PAID_LISTING_FLOOR = 60;
+/** 长期静默的非官方信源收敛到按天抓取（源自上游 AIHOT 34f6e90） */
+export const DORMANT_30D_MINUTES = 1440;
 
 /**
- * Daily: adapt each source's interval to its recent output (active 15 min … quiet 120 min).
+ * 官方发布者（T1 或 T1_5 组织官方源）在新品空窗期仍保持正常抓取节奏，
+ * 不因短期静默被不活跃退避降频（源自上游 AIHOT 34f6e90）。
+ */
+function keepsReleasePace(s: Pick<SourceRow, "tier" | "kind" | "config" | "uses">): boolean {
+  if (s.tier === "T1") return true;
+  if (s.tier !== "T1_5") return false;
+  return s.config.publisherRole === "organization"
+    || (s.kind === "x_search" && s.config.publisherRole == null && s.uses.length > 0);
+}
+
+/**
+ * Daily: adapt each source's interval to its recent output (active 15 min … quiet 120 min,
+ * with 14d/30d inactivity backoff for quiet non-official sources).
  * hot_signal sources are allowed to be slower; the source's other uses may ask for it sooner.
  */
 export async function adaptIntervals(): Promise<{ updated: number }> {
-  const rows = await sql<Array<Pick<SourceRow, "id" | "participation_mode" | "uses" | "kind" | "config" | "cursor"> & { paid_listing: boolean; per_day: number }>>`
-    SELECT s.id, s.participation_mode, s.uses, s.kind, s.config, s.cursor, ${paidListing} AS paid_listing,
-      (SELECT count(*) FROM articles a WHERE a.source_id = s.id AND a.discovered_at > now() - interval '7 days' AND NOT a.backfill) / 7.0 AS per_day
+  const rows = await sql<Array<Pick<SourceRow, "id" | "tier" | "participation_mode" | "uses" | "kind" | "config" | "cursor"> & { paid_listing: boolean; per_day: number; dormant_14d: boolean; dormant_30d: boolean }>>`
+    SELECT s.id, s.tier, s.participation_mode, s.uses, s.kind, s.config, s.cursor, ${paidListing} AS paid_listing,
+      (SELECT count(*) FROM articles a WHERE a.source_id = s.id AND a.discovered_at > now() - interval '7 days' AND NOT a.backfill) / 7.0 AS per_day,
+      (s.created_at < now() - interval '14 days'
+        AND NOT EXISTS (SELECT 1 FROM articles a WHERE a.source_id = s.id AND a.discovered_at > now() - interval '14 days' AND NOT a.backfill)) AS dormant_14d,
+      (s.created_at < now() - interval '30 days'
+        AND NOT EXISTS (SELECT 1 FROM articles a WHERE a.source_id = s.id AND a.discovered_at > now() - interval '30 days' AND NOT a.backfill)) AS dormant_30d
     FROM sources s WHERE s.enabled AND s.kind IN ('rss', 'web_list', 'json_list', 'x_search')`;
   let updated = 0;
   for (const r of rows) {
@@ -632,7 +650,12 @@ export async function adaptIntervals(): Promise<{ updated: number }> {
     const max = r.participation_mode === "hot_signal" ? 180 : r.kind === "x_search" || r.paid_listing ? 120 : 60;
     const min = r.paid_listing ? PAID_LISTING_FLOOR : 15;
     // X accounts read by shard follow the shard's pace, whatever their own volume.
-    const own = shardHandle(r) ? shardMinutes(r.participation_mode, r.uses) : perDay <= 0.15 ? max : Math.round(Math.min(max, Math.max(min, (24 * 60) / (perDay * 3))));
+    let own = shardHandle(r) ? shardMinutes(r.participation_mode, r.uses) : perDay <= 0.15 ? max : Math.round(Math.min(max, Math.max(min, (24 * 60) / (perDay * 3))));
+    // 非官方静默信源按 14 天 / 30 天阶梯降频，减少无效轮询与 Worker 资源占用
+    if (!keepsReleasePace(r) && !shardHandle(r)) {
+      if (r.dormant_30d) own = Math.max(own, DORMANT_30D_MINUTES);
+      else if (r.dormant_14d) own = Math.max(own, Math.min(DORMANT_30D_MINUTES, max * 4));
+    }
     // Another use may want the source sooner, never later, and a paid listing still waits its hour.
     const target = Math.max(min, Math.min(own, usePace(r.uses)));
     const res = await sql`UPDATE sources SET interval_minutes = ${target} WHERE id = ${r.id} AND interval_minutes <> ${target}`;

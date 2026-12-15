@@ -495,11 +495,33 @@
   box-shadow: inset 0 0 0 1px var(--line-soft);
 }
 @utility card-hover {
-  transition: box-shadow 200ms var(--ease-out-quart), border-color 200ms, transform 200ms var(--ease-out-quart);
+  transition: box-shadow 200ms var(--ease-out-quart), border-color 200ms, transform 180ms var(--ease-out-quart);
   &:hover {
     box-shadow: var(--shadow-card-hover);
     border-color: var(--line-strong);
     transform: translateY(-1px);
+  }
+  &:active {
+    transform: translateY(0) scale(0.996);
+  }
+}
+
+/* 详情页返回列表时对目标卡片做短暂柔和定位高亮，零布局偏移 */
+@keyframes return-highlight {
+  0% { box-shadow: 0 0 0 2px var(--accent), 0 0 0 5px var(--accent-soft); }
+  100% { box-shadow: var(--shadow-card); }
+}
+[data-returned="true"] {
+  animation: return-highlight 1100ms var(--ease-out-quart) both;
+  border-color: var(--accent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-up, .anim-fade-in, .anim-fade-out, .anim-drop-in, .anim-drop-out,
+  .anim-notice-in, .anim-zoom-in, .anim-sheet-in, [data-returned="true"] {
+    animation-duration: 1ms !important;
+  }
+  .card-hover:hover, .card-hover:active {
+    transform: none !important;
   }
 }
 

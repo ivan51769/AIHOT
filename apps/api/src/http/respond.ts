@@ -1,5 +1,6 @@
 // Shared HTTP helpers: Problem JSON, public API headers, ETag / 304, strict query parsing.
 import { createHash } from "node:crypto";
+import { gzipSync } from "node:zlib";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { POLICY } from "@aihot/site";
 import { NO_STORE, PUBLIC_API_CORS } from "@aihot/contracts/http-policy";
@@ -81,6 +82,18 @@ export function etagMatches(header: string | undefined, etag: string): boolean {
   return header.split(",").some((t) => t.trim() === "*" || strip(t) === strip(etag));
 }
 
+const GZIP_MIN_BYTES = 1024;
+
+function sendCompressedText(req: FastifyRequest, reply: FastifyReply, text: string, contentType: string) {
+  reply.header("Content-Type", contentType);
+  const accept = req.headers["accept-encoding"];
+  if (typeof accept === "string" && /\bgzip\b/i.test(accept) && Buffer.byteLength(text) >= GZIP_MIN_BYTES) {
+    const compressed = gzipSync(text, { level: 6 });
+    return reply.header("Content-Encoding", "gzip").send(compressed);
+  }
+  return reply.send(text);
+}
+
 /**
  * Sends JSON with a weak ETag; answers 304 with an empty body when If-None-Match matches.
  * `etagOf` names the content the tag stands for when the body also carries per-request values
@@ -91,7 +104,7 @@ export function sendJsonWithEtag(req: FastifyRequest, reply: FastifyReply, body:
   const etag = weakEtag(opts.etagPrefix, text ?? JSON.stringify(opts.etagOf));
   reply.header("ETag", etag).header("Cache-Control", opts.cacheControl).header("Vary", "Accept-Encoding");
   if (etagMatches(req.headers["if-none-match"], etag)) return reply.code(304).send();
-  return reply.header("Content-Type", "application/json; charset=utf-8").send(text ?? JSON.stringify(body));
+  return sendCompressedText(req, reply, text ?? JSON.stringify(body), "application/json; charset=utf-8");
 }
 
 /**
@@ -111,7 +124,7 @@ export function sendTextWithEtag(req: FastifyRequest, reply: FastifyReply, text:
   const etag = weakEtag(opts.etagPrefix, text);
   reply.header("ETag", etag).header("Cache-Control", opts.cacheControl).header("Vary", "Accept-Encoding");
   if (etagMatches(req.headers["if-none-match"], etag)) return reply.code(304).send();
-  return reply.header("Content-Type", opts.contentType).send(text);
+  return sendCompressedText(req, reply, text, opts.contentType);
 }
 
 /** A readable alternative for machine readers; search engines index its canonical web page. */

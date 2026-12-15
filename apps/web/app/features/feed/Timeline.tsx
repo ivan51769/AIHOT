@@ -149,6 +149,11 @@ export function Timeline({ initial, filters }: { initial: TimelineResponse; filt
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [freshKeys, setFreshKeys] = useState<Set<string>>(() => new Set());
+  useEffect(() => {
+    if (freshKeys.size === 0) return;
+    const id = setTimeout(() => setFreshKeys(new Set()), 450);
+    return () => clearTimeout(id);
+  }, [freshKeys]);
   const stateRef = useRef(state);
   stateRef.current = state;
 

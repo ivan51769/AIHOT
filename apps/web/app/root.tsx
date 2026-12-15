@@ -11,6 +11,7 @@ import "./app.css";
 import { Sidebar } from "./components/shell/Sidebar";
 import { TabBar } from "./components/shell/TabBar";
 import { PullToRefresh } from "./components/shell/PullToRefresh";
+import { useIsPhone } from "./components/shell/screens";
 import { usePageTransition } from "./components/shell/transitions";
 import { SearchOverlay } from "./features/search/SearchOverlay";
 import { BackToTop, NavigationProgress } from "./components/shell/Chrome";
@@ -82,8 +83,9 @@ export function meta({ error }: Route.MetaArgs) {
 /** Sidebar, main column and phone tab bar around a page (or an error). */
 function SiteShell({ changelogVersion, children }: { changelogVersion: string | null; children: ReactNode }) {
   const navigation = useNavigation();
-  // The phone search and pull-to-refresh are client-side, mounted once the page is interactive.
+  // 移动端搜索弹层与下拉刷新仅在客户端且处于移动端视口时挂载，桌面端不保留多余 DOM 与 touch 监听。
   const [interactive, setInteractive] = useState(false);
+  const phone = useIsPhone();
   useEffect(() => setInteractive(true), []);
   return (
     // The desktop shell also opens on large phones held sideways, where the notch takes a side: the whole
@@ -93,7 +95,7 @@ function SiteShell({ changelogVersion, children }: { changelogVersion: string | 
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[70] focus:rounded-control focus:bg-surface focus:px-3 focus:py-2">
         跳到正文
       </a>
-      <Sidebar changelogVersion={changelogVersion} />
+      {(!interactive || !phone) && <Sidebar changelogVersion={changelogVersion} />}
       {/* Phone shell (≤ 699px): each page's top bar (PhoneBar), one centred column, the tab bar below.
           Desktop: the page fills the main area, with only a narrow gap beside the sidebar and the window edge. */}
       <main id="main" className="min-w-0 flex-1 pb-[calc(72px+env(safe-area-inset-bottom))] lg:px-2 lg:pb-8 lg:pt-3">
@@ -102,10 +104,10 @@ function SiteShell({ changelogVersion, children }: { changelogVersion: string | 
           {children}
         </div>
       </main>
-      <TabBar changelogVersion={changelogVersion} />
-      {interactive && <SearchOverlay />}
-      {interactive && <PullToRefresh />}
-      <BackToTop />
+      {(!interactive || phone) && <TabBar changelogVersion={changelogVersion} />}
+      {interactive && phone && <SearchOverlay />}
+      {interactive && phone && <PullToRefresh />}
+      {(!interactive || !phone) && <BackToTop />}
     </div>
   );
 }

@@ -82,12 +82,19 @@ export function readSnapshot<T>(historyKey: string): ListSnapshot<T> | null {
 
 /** Puts the anchor card back at the same viewport offset (falls back to the raw scroll position). */
 export function restoreAnchor(anchor: ListSnapshot<unknown>["anchor"], scrollY: number) {
+  let highlighted = false;
   const apply = () => {
     if (anchor) {
       const el = document.querySelector<HTMLElement>(`[data-card-key="${CSS.escape(anchor.key)}"]`);
       if (el) {
         const top = el.getBoundingClientRect().top + window.scrollY - anchor.offset;
         window.scrollTo({ top, behavior: "instant" as ScrollBehavior });
+        if (!highlighted) {
+          highlighted = true;
+          const target = el.querySelector<HTMLElement>("article") ?? el;
+          target.dataset.returned = "true";
+          setTimeout(() => { delete target.dataset.returned; }, 1200);
+        }
         return;
       }
     }

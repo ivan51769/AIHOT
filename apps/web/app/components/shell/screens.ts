@@ -1,6 +1,7 @@
 // What a page tells the phone shell about itself, as its route `handle` (a Screen): the tab it sits under, the short
 // name a back button shows when it leads there, and whether it brings its own bottom toolbar. Also the
 // names of the pages in this tab's history, so a back button can say where it goes ("‹ 精选").
+import { useSyncExternalStore } from "react";
 import { useMatches } from "react-router";
 import { readJson, writeRaw } from "../../lib/local-state";
 import type { TabKey } from "./nav";
@@ -24,9 +25,28 @@ export function useScreen(): Screen {
   return out;
 }
 
+let phoneQuery: MediaQueryList | null = null;
+function getPhoneQuery(): MediaQueryList | null {
+  if (typeof window === "undefined") return null;
+  phoneQuery ??= window.matchMedia("(max-width: 699px)");
+  return phoneQuery;
+}
+
 /** Below the lg breakpoint (700px): the phone shell. */
 export function isPhone(): boolean {
-  return typeof window !== "undefined" && window.matchMedia("(max-width: 699px)").matches;
+  return getPhoneQuery()?.matches ?? false;
+}
+
+const subscribePhone = (onChange: () => void) => {
+  const mq = getPhoneQuery();
+  if (!mq) return () => {};
+  mq.addEventListener("change", onChange);
+  return () => mq.removeEventListener("change", onChange);
+};
+
+/** 响应式订阅移动端断点（SSR 返回 false 以保持水合一致），便于桌面端跳过移动端专属弹层与手势挂载。 */
+export function useIsPhone(): boolean {
+  return useSyncExternalStore(subscribePhone, isPhone, () => false);
 }
 
 /** Position of this page in the tab's history (React Router keeps it in history.state). */

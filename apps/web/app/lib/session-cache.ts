@@ -3,7 +3,7 @@
 import { readJson, storedKeys, writeRaw } from "./local-state.ts";
 
 interface Timed { savedAt: number }
-const MAX_MEMORY_ENTRIES = 20;
+const MAX_MEMORY_ENTRIES = 8;
 
 export function sessionCache<T extends Timed>(prefix: string, maxAge: number) {
   const memory = new Map<string, T>();
@@ -24,6 +24,11 @@ export function sessionCache<T extends Timed>(prefix: string, maxAge: number) {
     dirty.clear();
   }
   function remember(key: string, value: T) {
+    const now = Date.now();
+    // 写入前清理内存中已过期的快照，避免列表数据对象长期滞留堆中
+    for (const [k, v] of memory) {
+      if (now - v.savedAt > maxAge) memory.delete(k);
+    }
     memory.delete(key);
     memory.set(key, value);
     if (memory.size > MAX_MEMORY_ENTRIES) memory.delete(memory.keys().next().value!);

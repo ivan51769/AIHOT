@@ -324,8 +324,13 @@ async function missedFacts(start: Date, end: Date): Promise<Array<{ key: string;
     SELECT fa.fact_id
     FROM active JOIN fact_articles fa ON fa.fact_id = active.fact_id
     JOIN publications p ON p.article_id = fa.article_id
-    JOIN ${currentSignals()} cs ON cs.article_id = fa.article_id
-    WHERE ${evidenceCondition()} AND cs.observed_at < ${end}
+    -- 按文章逐条查找热度信号，避免优化器拍平关联后为每个候选事件重扫全量信号历史（源自上游 AIHOT 7ea6cb7）
+    JOIN LATERAL (
+      SELECT cs.participant_key, cs.observed_at FROM ${currentSignals()} cs
+      WHERE cs.article_id = fa.article_id AND cs.observed_at < ${end}
+      OFFSET 0
+    ) cs ON true
+    WHERE ${evidenceCondition()}
       AND NOT EXISTS (SELECT 1 FROM fact_articles sfa JOIN publications sp ON sp.article_id = sfa.article_id
                       WHERE sfa.fact_id = fa.fact_id AND sfa.role <> 'mention' AND sp.selected AND sp.visibility = 'public')
     GROUP BY fa.fact_id

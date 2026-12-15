@@ -3,12 +3,24 @@
 import type { ClientLoaderFunctionArgs, ShouldRevalidateFunction } from 'react-router';
 
 const pages = new Map<string, unknown>();
-const MAX_PAGES = 16;
+const MAX_PAGES = 8;
 const addressOf = (url: URL) => url.pathname + url.search;
 const deadlineOf = (value: unknown) => (value as { expiresAt?: number } | null)?.expiresAt ?? 0;
 
+/** 主动驱逐已过期的 loader 缓存条目，减少多轮路由切换后的常驻堆内存占用。 */
+function pruneExpiredPages(now: number) {
+  for (const [k, v] of pages) {
+    if (deadlineOf(v) <= now) pages.delete(k);
+  }
+}
+
 export function hasFreshPage(url: URL): boolean {
-  return deadlineOf(pages.get(addressOf(url))) > Date.now();
+  const held = addressOf(url);
+  const entry = pages.get(held);
+  if (!entry) return false;
+  if (deadlineOf(entry) > Date.now()) return true;
+  pages.delete(held);
+  return false;
 }
 
 /**
@@ -19,16 +31,19 @@ export function hasFreshPage(url: URL): boolean {
  */
 export function pageReuse<T>(key: (url: URL) => string = addressOf) {
   async function clientLoader({ request, serverLoader }: ClientLoaderFunctionArgs) {
+    const now = Date.now();
     const held = key(new URL(request.url));
     const previous = pages.get(held);
     pages.delete(held);
-    if (deadlineOf(previous) > Date.now()) {
+    if (deadlineOf(previous) > now) {
       pages.set(held, previous);
       return previous as Awaited<ReturnType<typeof serverLoader<T>>>;
     }
     // On hydration this is the HTML's own result, without another HTTP request.
     const result = await serverLoader<T>();
-    if (!request.signal.aborted && deadlineOf(result) > Date.now()) {
+    const after = Date.now();
+    if (!request.signal.aborted && deadlineOf(result) > after) {
+      pruneExpiredPages(after);
       pages.set(held, result);
       if (pages.size > MAX_PAGES) pages.delete(pages.keys().next().value!);
     }
