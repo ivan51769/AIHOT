@@ -1,7 +1,55 @@
 import { createHash } from "node:crypto";
-import type { VocBrand } from "../catalog.ts";
+import { normalizeBrand, type VocBrand } from "../catalog.ts";
 
 export type SourceTier = "L1" | "L2" | "L3";
+
+/**
+ * 内容来源口径：
+ * - ugc：真实用户生成内容（社区帖子/评论、电商评论、社媒评论），可进入 7 图与 6 问/差距矩阵；
+ * - third_party_media：第三方独立科技媒体/博客报道（如 GSMArena），可计入 7 图 News 渠道声量，不进入 6 问与差距矩阵；
+ * - brand_official：五品牌自有官方渠道（官网/官方博客/官方账号），不进入 VoC 提及量、情感、7 图、6 问与差距矩阵。
+ */
+export type ContentOrigin = "ugc" | "third_party_media" | "brand_official";
+
+export const BRAND_OFFICIAL_DOMAINS: readonly string[] = [
+  "ulefone.com",
+  "rugone.com",
+  "blackview.hk",
+  "blackview.cn",
+  "oukitel.com",
+  "doogee.cc",
+  "doogee.com",
+];
+
+export function isBrandOfficialDomain(rawUrl: string): boolean {
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase();
+    return BRAND_OFFICIAL_DOMAINS.some((d) => host === d || host.endsWith(`.${d}`));
+  } catch {
+    return false;
+  }
+}
+
+export function classifyContentOrigin(input: {
+  sourceUrl: string;
+  platform: string;
+  channelCategory: ChannelCategory;
+  ownerEntityId?: string | null;
+  isBrandOfficial?: boolean;
+}): ContentOrigin {
+  if (
+    input.isBrandOfficial === true ||
+    normalizeBrand(input.ownerEntityId) !== null ||
+    isBrandOfficialDomain(input.sourceUrl) ||
+    /\bofficial\b|官网/i.test(input.platform)
+  ) {
+    return "brand_official";
+  }
+  if (input.channelCategory === "News" || input.channelCategory === "Blogs" || input.channelCategory === "Web") {
+    return "third_party_media";
+  }
+  return "ugc";
+}
 
 export const CHANNEL_CATEGORIES = [
   "X/Twitter",
@@ -162,6 +210,9 @@ export interface RawFeedbackInput {
   variantText?: string | null;
   productTitle?: string | null;
   mixedListingSuspected?: boolean;
+  ownerEntityId?: string | null;
+  isBrandOfficial?: boolean;
+  contentOrigin?: ContentOrigin;
   rawMeta?: Record<string, unknown>;
 }
 

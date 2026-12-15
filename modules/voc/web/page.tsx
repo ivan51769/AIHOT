@@ -32,6 +32,8 @@ const EMPTY_OVERVIEW: VocOverviewResponse = {
     uniqueVoices: 0,
     analyzedCount: 0,
     pendingCount: 0,
+    officialNewsCount: 0,
+    youtubeConnected: false,
     lowSample: true,
     hasDemoData: false,
     demoMentionsCount: 0,
@@ -289,7 +291,7 @@ export default function VocPage() {
             全球用户声音监测（VoC）
           </h1>
           <p className="mt-1 text-ui-caption text-ink-3">
-            覆盖 Ulefone · RugOne · Blackview · Oukitel · Doogee 五品牌；待核/混评样本不计入统计，Reach 采用透明实测/互动口径（无数据显式标注「不可得」）。
+            覆盖 Ulefone · RugOne · Blackview · Oukitel · Doogee 五品牌；品牌自有官方动态不计入用户声音统计{m.officialNewsCount > 0 ? `（已隔离 ${m.officialNewsCount} 条品牌官方动态）` : ""}；6 问与差距矩阵仅统计用户生成内容（UGC）；YouTube：{m.youtubeConnected ? "已接入" : "未接入"}。
           </p>
         </div>
         <Link to="/voc?sample=reddit" className="text-ui-label font-medium text-accent underline underline-offset-2">

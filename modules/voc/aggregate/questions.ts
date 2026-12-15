@@ -182,6 +182,7 @@ export async function queryVocQuestions(db: Db, q: VocQuestionsQuery): Promise<V
       FROM voc_feedback_raw r
       JOIN voc_feedback_analysis a ON a.feedback_id = r.id
       WHERE r.attribution_level IN ('model_exact', 'brand_only')
+        AND COALESCE(r.raw_meta_json->>'contentOrigin', 'ugc') = 'ugc'
         AND (${q.from ?? null}::date IS NULL OR (r.published_at AT TIME ZONE 'UTC')::date >= ${q.from ?? null}::date)
         AND (${q.to ?? null}::date IS NULL OR (r.published_at AT TIME ZONE 'UTC')::date <= ${q.to ?? null}::date)
         AND (${q.modelId ?? null}::text IS NULL OR r.model_id = ${q.modelId ?? null}::text)
@@ -209,6 +210,7 @@ export async function queryVocQuestions(db: Db, q: VocQuestionsQuery): Promise<V
       WHERE t.tag_type = 'aspect'
         AND t.polarity IN ('positive', 'negative')
         AND r.attribution_level IN ('model_exact', 'brand_only')
+        AND COALESCE(r.raw_meta_json->>'contentOrigin', 'ugc') = 'ugc'
         AND r.brand = ANY(${ownBrands}::text[])
         AND (${q.from ?? null}::date IS NULL OR t.published_date >= ${q.from ?? null}::date)
         AND (${q.to ?? null}::date IS NULL OR t.published_date <= ${q.to ?? null}::date)
@@ -245,6 +247,7 @@ export async function queryVocQuestions(db: Db, q: VocQuestionsQuery): Promise<V
       WHERE t.tag_type = 'next_gen'
         AND t.action_or_pillar IN ('add', 'remove', 'improve')
         AND r.attribution_level IN ('model_exact', 'brand_only')
+        AND COALESCE(r.raw_meta_json->>'contentOrigin', 'ugc') = 'ugc'
         AND (${q.brand ?? null}::text IS NULL OR r.brand = ${q.brand ?? null}::text)
         AND (${q.from ?? null}::date IS NULL OR t.published_date >= ${q.from ?? null}::date)
         AND (${q.to ?? null}::date IS NULL OR t.published_date <= ${q.to ?? null}::date)
@@ -268,6 +271,7 @@ export async function queryVocQuestions(db: Db, q: VocQuestionsQuery): Promise<V
       WHERE t.tag_type = 'aspect'
         AND a.journey_stage = 'pre_purchase'
         AND r.attribution_level IN ('model_exact', 'brand_only')
+        AND COALESCE(r.raw_meta_json->>'contentOrigin', 'ugc') = 'ugc'
         AND (${q.brand ?? null}::text IS NULL OR r.brand = ${q.brand ?? null}::text)
         AND (${q.from ?? null}::date IS NULL OR t.published_date >= ${q.from ?? null}::date)
         AND (${q.to ?? null}::date IS NULL OR t.published_date <= ${q.to ?? null}::date)
@@ -292,6 +296,7 @@ export async function queryVocQuestions(db: Db, q: VocQuestionsQuery): Promise<V
         AND t.polarity = 'negative'
         AND a.journey_stage = 'post_purchase'
         AND r.attribution_level IN ('model_exact', 'brand_only')
+        AND COALESCE(r.raw_meta_json->>'contentOrigin', 'ugc') = 'ugc'
         AND (${q.brand ?? null}::text IS NULL OR r.brand = ${q.brand ?? null}::text)
         AND (${q.from ?? null}::date IS NULL OR t.published_date >= ${q.from ?? null}::date)
         AND (${q.to ?? null}::date IS NULL OR t.published_date <= ${q.to ?? null}::date)
@@ -327,6 +332,7 @@ export async function queryVocQuestions(db: Db, q: VocQuestionsQuery): Promise<V
       WHERE t.tag_type = 'aspect'
         AND t.polarity = 'negative'
         AND r.attribution_level IN ('model_exact', 'brand_only')
+        AND COALESCE(r.raw_meta_json->>'contentOrigin', 'ugc') = 'ugc'
         AND (${q.brand ?? null}::text IS NULL OR r.brand = ${q.brand ?? null}::text)
         AND (${q.from ?? null}::date IS NULL OR t.published_date >= ${q.from ?? null}::date)
         AND (${q.to ?? null}::date IS NULL OR t.published_date <= ${q.to ?? null}::date)
@@ -362,6 +368,7 @@ export async function queryVocQuestions(db: Db, q: VocQuestionsQuery): Promise<V
       FROM voc_feedback_tags t
       JOIN voc_feedback_raw r ON r.id = t.feedback_id
       WHERE r.attribution_level IN ('model_exact', 'brand_only')
+        AND COALESCE(r.raw_meta_json->>'contentOrigin', 'ugc') = 'ugc'
         AND r.brand IN ('blackview', 'oukitel', 'doogee')
         AND (
           t.tag_type IN ('competitor_gap', 'next_gen')
@@ -384,6 +391,7 @@ export async function queryVocQuestions(db: Db, q: VocQuestionsQuery): Promise<V
       FROM voc_feedback_tags t
       JOIN voc_feedback_raw r ON r.id = t.feedback_id
       WHERE r.attribution_level IN ('model_exact', 'brand_only')
+        AND COALESCE(r.raw_meta_json->>'contentOrigin', 'ugc') = 'ugc'
         AND r.brand IN ('ulefone', 'rugone')
         AND t.tag_type IN ('aspect', 'next_gen')
       GROUP BY t.issue_key
@@ -407,6 +415,7 @@ export async function queryVocQuestions(db: Db, q: VocQuestionsQuery): Promise<V
       WHERE t.tag_type = 'brand_pillar'
         AND t.action_or_pillar IN ('brand_image', 'after_sales', 'os_update', 'price_value', 'product_quality')
         AND r.attribution_level IN ('model_exact', 'brand_only')
+        AND COALESCE(r.raw_meta_json->>'contentOrigin', 'ugc') = 'ugc'
         AND r.brand = ANY(${ownBrands}::text[])
         AND (${q.from ?? null}::date IS NULL OR t.published_date >= ${q.from ?? null}::date)
         AND (${q.to ?? null}::date IS NULL OR t.published_date <= ${q.to ?? null}::date)

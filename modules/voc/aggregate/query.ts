@@ -19,6 +19,8 @@ export interface VocOverviewResponse {
     uniqueVoices: number;
     analyzedCount: number;
     pendingCount: number;
+    officialNewsCount: number;
+    youtubeConnected: boolean;
     lowSample: boolean;
     hasDemoData: boolean;
     demoMentionsCount: number;
@@ -201,7 +203,7 @@ export async function queryVocOverview(db: Db, q: VocOverviewQuery): Promise<Voc
   const granularity: VocGranularity = q.granularity === "week" || q.granularity === "month" ? q.granularity : "day";
   const activeBrands = q.brands && q.brands.length > 0 ? q.brands : [...VOC_BRANDS];
 
-  const [rows, pendingRow, demoRow, modelRows, facetRows] = await Promise.all([
+  const [rows, pendingRow, demoRow, officialRow, modelRows, facetRows] = await Promise.all([
     db<DailyMetricRow[]>`
       SELECT metric_date, brand, model_id, country_code, channel_category, media_group,
              mentions_cnt, unique_voices_cnt, reach_sum, reach_measured_cnt, reach_actual_sum,
@@ -215,17 +217,26 @@ export async function queryVocOverview(db: Db, q: VocOverviewQuery): Promise<Voc
         AND (${q.channel ?? null}::text IS NULL OR channel_category = ${q.channel ?? null}::text)
       ORDER BY metric_date ASC
     `,
-    db<{ cnt: number }[]>`SELECT count(*)::int AS cnt FROM voc_feedback_raw WHERE attribution_level = 'pending'`,
+    db<{ cnt: number }[]>`
+      SELECT count(*)::int AS cnt FROM voc_feedback_raw
+      WHERE attribution_level = 'pending'
+        AND COALESCE(raw_meta_json->>'contentOrigin', 'ugc') <> 'brand_official'
+    `,
     db<{ cnt: number }[]>`
       SELECT count(*)::int AS cnt
       FROM voc_feedback_raw r
       LEFT JOIN voc_import_batches b ON b.id = r.batch_id
       WHERE r.attribution_level IN ('model_exact', 'brand_only')
+        AND COALESCE(r.raw_meta_json->>'contentOrigin', 'ugc') <> 'brand_official'
         AND (
           r.raw_meta_json->>'isDemo' = 'true'
           OR b.source_id LIKE 'demo-%'
           OR b.source_id LIKE 'sample-%'
         )
+    `,
+    db<{ cnt: number }[]>`
+      SELECT count(*)::int AS cnt FROM voc_feedback_raw
+      WHERE raw_meta_json->>'contentOrigin' = 'brand_official'
     `,
     db<{ id: string; brand: VocBrand; model_name: string }[]>`
       SELECT id, brand, model_name FROM voc_model_catalog WHERE is_active = true ORDER BY brand, model_name
@@ -447,6 +458,8 @@ export async function queryVocOverview(db: Db, q: VocOverviewQuery): Promise<Voc
       uniqueVoices,
       analyzedCount,
       pendingCount: pendingRow[0]?.cnt ?? 0,
+      officialNewsCount: officialRow[0]?.cnt ?? 0,
+      youtubeConnected: Boolean(process.env.YOUTUBE_API_KEY?.trim()),
       lowSample: totalMentions < 10,
       hasDemoData: demoMentionsCount > 0,
       demoMentionsCount,
@@ -492,6 +505,7 @@ export async function queryVocEvidence(db: Db, q: VocEvidenceQuery): Promise<Voc
       FROM voc_feedback_raw r
       LEFT JOIN voc_feedback_analysis a ON a.feedback_id = r.id
       WHERE r.attribution_level IN ('model_exact', 'brand_only')
+        AND COALESCE(r.raw_meta_json->>'contentOrigin', 'ugc') <> 'brand_official'
         AND (${q.brand ?? null}::text IS NULL OR r.brand = ${q.brand ?? null}::text)
         AND (${q.modelId ?? null}::text IS NULL OR r.model_id = ${q.modelId ?? null}::text)
         AND (${q.country ?? null}::text IS NULL OR r.country_code = ${q.country ?? null}::text)
@@ -549,6 +563,7 @@ export async function queryVocEvidence(db: Db, q: VocEvidenceQuery): Promise<Voc
       LEFT JOIN voc_feedback_analysis a ON a.feedback_id = r.id
       LEFT JOIN voc_model_catalog c ON c.id = r.model_id
       WHERE r.attribution_level IN ('model_exact', 'brand_only')
+        AND COALESCE(r.raw_meta_json->>'contentOrigin', 'ugc') <> 'brand_official'
         AND (${q.brand ?? null}::text IS NULL OR r.brand = ${q.brand ?? null}::text)
         AND (${q.modelId ?? null}::text IS NULL OR r.model_id = ${q.modelId ?? null}::text)
         AND (${q.country ?? null}::text IS NULL OR r.country_code = ${q.country ?? null}::text)

@@ -46,6 +46,7 @@ export async function rebuildVocDailyMetrics(
       LEFT JOIN voc_feedback_analysis a ON a.feedback_id = r.id
       WHERE r.attribution_level IN ('model_exact', 'brand_only')
         AND r.brand IS NOT NULL
+        AND COALESCE(r.raw_meta_json->>'contentOrigin', 'ugc') <> 'brand_official'
         AND (${opts?.fromDate ?? null}::date IS NULL OR (r.published_at AT TIME ZONE 'UTC')::date >= ${opts?.fromDate ?? null}::date)
       GROUP BY 1, 2, 3, 4, 5, 6
       ON CONFLICT (metric_date, brand, model_id, country_code, channel_category, media_group)

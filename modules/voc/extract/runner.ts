@@ -257,6 +257,7 @@ export async function runPendingVocExtraction(
     LEFT JOIN voc_feedback_analysis a ON a.feedback_id = r.id
     WHERE a.feedback_id IS NULL
       AND r.attribution_level IN ('model_exact', 'brand_only')
+      AND COALESCE(r.raw_meta_json->>'contentOrigin', 'ugc') = 'ugc'
     ORDER BY r.published_at DESC
     LIMIT ${limit}
   `;

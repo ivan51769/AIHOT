@@ -4,6 +4,7 @@ import { DEFAULT_MODEL_CATALOG, type ModelCatalogEntry } from "../catalog.ts";
 import { attributeFeedback } from "./attribution.ts";
 import {
   canonicalizeUrl,
+  classifyContentOrigin,
   computeContentHash,
   computeTransparentReach,
   hashAuthor,
@@ -75,6 +76,12 @@ export async function ingestFeedbackBatch(
     const publishedAt = item.publishedAt instanceof Date ? item.publishedAt : new Date(item.publishedAt);
     const safePublishedAt = Number.isNaN(publishedAt.getTime()) ? new Date() : publishedAt;
     const id = `voc_${contentHash.slice(0, 20)}`;
+    const contentOrigin = item.contentOrigin ?? classifyContentOrigin(item);
+    const rawMeta = {
+      ...(item.rawMeta ?? {}),
+      contentOrigin,
+      ...(item.ownerEntityId ? { ownerEntityId: item.ownerEntityId } : {}),
+    };
 
     const [inserted] = await db<{ id: string }[]>`
       INSERT INTO voc_feedback_raw (
@@ -108,7 +115,7 @@ export async function ingestFeedbackBatch(
         ${attribution.pendingReason},
         ${attribution.attributionBasis},
         ${attribution.attributionExcerpt},
-        ${JSON.stringify(item.rawMeta ?? {})}::jsonb
+        (${JSON.stringify(rawMeta)}::text)::jsonb
       )
       ON CONFLICT DO NOTHING
       RETURNING id
