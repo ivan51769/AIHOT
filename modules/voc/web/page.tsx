@@ -9,12 +9,14 @@ import { VOC_TITLE } from "../web";
 import { CategoriesShareChart, SentimentBreakdownChart, ShareOfVoiceChart } from "./charts-comparison";
 import { MentionsByCategoriesChart, MentionsReachChart, SentimentByCategoriesChart, SentimentTrendChart } from "./charts-primary";
 import { EvidenceDrawer } from "./evidence-drawer";
+import { VocQuestionsSection } from "./questions-view";
 import {
   formatCompactNumber,
   type DrilldownFilter,
   type VocEvidenceResponse,
   type VocGranularity,
   type VocOverviewResponse,
+  type VocQuestionsResponse,
 } from "./types";
 
 export const handle: Screen = { name: VOC_TITLE, tab: "me" };
@@ -28,6 +30,8 @@ const EMPTY_OVERVIEW: VocOverviewResponse = {
     analyzedCount: 0,
     pendingCount: 0,
     lowSample: true,
+    hasDemoData: false,
+    demoMentionsCount: 0,
     reachTotal: null,
     reachMeasuredCount: 0,
     reachActualTotal: 0,
@@ -56,6 +60,22 @@ const EMPTY_OVERVIEW: VocOverviewResponse = {
   categoriesShare: [],
 };
 
+const EMPTY_QUESTIONS: VocQuestionsResponse = {
+  meta: {
+    analyzedOwnCount: 0,
+    analyzedAllCount: 0,
+    prePurchaseCount: 0,
+    postPurchaseCount: 0,
+    minRecurrenceSamples: 5,
+    lowSample: true,
+  },
+  q1ProsCons: { brandScope: "Ulefone / RugOne", denominator: 0, pros: [], cons: [] },
+  q2NextGen: { denominator: 0, add: [], remove: [], improve: [] },
+  q3Journey: { preDenominator: 0, postDenominator: 0, prePurchaseFocus: [], postPurchasePain: [] },
+  q4Recurrence: { denominator: 0, minSamples: 5, items: [] },
+  q6BrandPillars: { denominator: 0, pillars: [] },
+};
+
 export async function loader({ request }: { request: Request }) {
   const url = new URL(request.url);
   const isSample = url.searchParams.get("sample") === "reddit";
@@ -63,6 +83,7 @@ export async function loader({ request }: { request: Request }) {
     return data({
       isSample: true as const,
       overview: EMPTY_OVERVIEW,
+      questions: EMPTY_QUESTIONS,
       apiError: null as string | null,
       sampleSummary: summarizeReviews(redditSamples),
     });
@@ -75,14 +96,16 @@ export async function loader({ request }: { request: Request }) {
   }
   const qs = query.toString();
   try {
-    const overview = await apiGet<VocOverviewResponse>(`/api/voc/overview${qs ? `?${qs}` : ""}`, {
-      signal: request.signal,
-    });
-    return data({ isSample: false as const, overview, apiError: null as string | null, sampleSummary: null });
+    const [overview, questions] = await Promise.all([
+      apiGet<VocOverviewResponse>(`/api/voc/overview${qs ? `?${qs}` : ""}`, { signal: request.signal }),
+      apiGet<VocQuestionsResponse>(`/api/voc/questions${qs ? `?${qs}` : ""}`, { signal: request.signal }),
+    ]);
+    return data({ isSample: false as const, overview, questions, apiError: null as string | null, sampleSummary: null });
   } catch {
     return data({
       isSample: false as const,
       overview: EMPTY_OVERVIEW,
+      questions: EMPTY_QUESTIONS,
       apiError: "暂时无法读取 VoC 聚合接口，请稍后刷新。",
       sampleSummary: null,
     });
@@ -133,6 +156,7 @@ export default function VocPage() {
   }
 
   const [overview, setOverview] = useState<VocOverviewResponse>(loaderData.overview);
+  const [questions, setQuestions] = useState<VocQuestionsResponse>(loaderData.questions);
   const [granularity, setGranularity] = useState<VocGranularity>(loaderData.overview.meta.granularity);
   const [brandFilter, setBrandFilter] = useState("");
   const [modelFilter, setModelFilter] = useState("");
@@ -169,11 +193,17 @@ export default function VocPage() {
 
       setLoadingOverview(true);
       try {
-        const res = await fetch(`/api/voc/overview?${params.toString()}`, { headers: { accept: "application/json" } });
-        if (res.ok) {
-          const json = (await res.json()) as VocOverviewResponse;
-          setOverview(json);
-        }
+        const qParams = new URLSearchParams();
+        if (b) qParams.set("brand", b);
+        if (m) qParams.set("modelId", m);
+        if (co) qParams.set("country", co);
+        if (ch) qParams.set("channel", ch);
+        const [ovRes, qRes] = await Promise.all([
+          fetch(`/api/voc/overview?${params.toString()}`, { headers: { accept: "application/json" } }),
+          fetch(`/api/voc/questions?${qParams.toString()}`, { headers: { accept: "application/json" } }),
+        ]);
+        if (ovRes.ok) setOverview((await ovRes.json()) as VocOverviewResponse);
+        if (qRes.ok) setQuestions((await qRes.json()) as VocQuestionsResponse);
       } finally {
         setLoadingOverview(false);
       }
@@ -201,6 +231,9 @@ export default function VocPage() {
       if (channel) params.set("channel", channel);
       if (filter.mediaGroup) params.set("mediaGroup", filter.mediaGroup);
       if (filter.sentiment) params.set("sentiment", filter.sentiment);
+      if (filter.issueKey) params.set("issueKey", filter.issueKey);
+      if (filter.tagType) params.set("tagType", filter.tagType);
+      if (filter.journeyStage) params.set("journeyStage", filter.journeyStage);
       if (filter.bucketDate) {
         params.set("bucketDate", filter.bucketDate);
         params.set("granularity", filter.granularity ?? granularity);
@@ -253,6 +286,31 @@ export default function VocPage() {
       {loaderData.apiError && (
         <div className="rounded-card border border-[var(--voc-neg)]/40 bg-surface p-3 text-ui-body-sm text-[var(--voc-neg)]">
           {loaderData.apiError}
+        </div>
+      )}
+
+      {m.hasDemoData && (
+        <div
+          role="status"
+          data-voc-demo-banner
+          className="rounded-card border-2 border-[var(--voc-neg)] bg-accent-softer px-4 py-2.5 text-ui-body-sm font-medium text-ink"
+        >
+          <span className="mr-2 inline-block rounded-mark bg-[var(--voc-neg)] px-2 py-0.5 text-ui-caption font-bold text-white">
+            演示数据
+          </span>
+          当前页面包含 {m.demoMentionsCount} 条演示/合成验收样本，仅用于功能与交互核验，不代表真实市场统计。
+        </div>
+      )}
+
+      {!m.hasDemoData && m.totalMentions === 0 && (
+        <div
+          data-voc-empty-state
+          className="card space-y-2 border border-line bg-surface p-4 text-ui-body-sm text-ink-2"
+        >
+          <p className="font-semibold text-ink">当前尚未接入真实可核验的用户声音数据</p>
+          <p className="text-ui-caption text-ink-3">
+            为避免误导业务判断，在真实信源或合规导出的反馈入库前，页面保持真实空态，不展示估算或示例统计数字。
+          </p>
         </div>
       )}
 
@@ -409,6 +467,9 @@ export default function VocPage() {
         <SentimentBreakdownChart data={overview.sentimentBreakdown} onDrill={openDrilldown} />
         <CategoriesShareChart data={overview.categoriesShare} allChannels={allChannels} onDrill={openDrilldown} />
       </div>
+
+      {/* 6 问业务专题洞察（Q1 / Q2 / Q3 / Q4 / Q6） */}
+      <VocQuestionsSection data={questions} onDrill={openDrilldown} />
 
       <EvidenceDrawer
         open={drawerOpen}

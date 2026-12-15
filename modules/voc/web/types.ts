@@ -1,7 +1,8 @@
 import type { VocBrand } from "../catalog";
 import type { VocEvidenceResponse, VocGranularity, VocOverviewResponse } from "../aggregate/query";
+import type { VocQuestionsResponse } from "../aggregate/questions";
 
-export type { VocBrand, VocEvidenceResponse, VocGranularity, VocOverviewResponse };
+export type { VocBrand, VocEvidenceResponse, VocGranularity, VocOverviewResponse, VocQuestionsResponse };
 
 export interface DrilldownFilter {
   title: string;
@@ -11,6 +12,9 @@ export interface DrilldownFilter {
   channel?: string;
   mediaGroup?: "social" | "non_social";
   sentiment?: "positive" | "neutral" | "negative" | "mixed";
+  issueKey?: string;
+  tagType?: "aspect" | "next_gen" | "brand_pillar" | "competitor_gap";
+  journeyStage?: "pre_purchase" | "post_purchase" | "general";
   bucketDate?: string;
   granularity?: VocGranularity;
 }

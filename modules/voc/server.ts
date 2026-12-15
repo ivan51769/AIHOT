@@ -8,6 +8,7 @@ import {
   queryVocOverview,
   type VocGranularity,
 } from "./aggregate/query.ts";
+import { queryVocQuestions } from "./aggregate/questions.ts";
 
 function parseDateParam(raw: unknown): string | undefined {
   if (typeof raw !== "string") return undefined;
@@ -60,6 +61,15 @@ export function registerVocRoutes(app: FastifyInstance): void {
         ? q.bucketDate.trim()
         : undefined;
 
+    const tagType =
+      q.tagType === "aspect" || q.tagType === "next_gen" || q.tagType === "brand_pillar" || q.tagType === "competitor_gap"
+        ? q.tagType
+        : undefined;
+    const journeyStage =
+      q.journeyStage === "pre_purchase" || q.journeyStage === "post_purchase" || q.journeyStage === "general"
+        ? q.journeyStage
+        : undefined;
+
     const data = await queryVocEvidence(sql, {
       brand,
       modelId: typeof q.modelId === "string" && q.modelId.trim() ? q.modelId.trim() : undefined,
@@ -67,12 +77,35 @@ export function registerVocRoutes(app: FastifyInstance): void {
       channel: typeof q.channel === "string" && q.channel.trim() ? q.channel.trim() : undefined,
       mediaGroup,
       sentiment,
+      issueKey: typeof q.issueKey === "string" && q.issueKey.trim() ? q.issueKey.trim() : undefined,
+      tagType,
+      journeyStage,
       bucketDate,
       granularity: parseGranularity(q.granularity),
       from: parseDateParam(q.from),
       to: parseDateParam(q.to),
       limit: typeof q.limit === "string" && /^\d+$/.test(q.limit) ? Number(q.limit) : 30,
       offset: typeof q.offset === "string" && /^\d+$/.test(q.offset) ? Number(q.offset) : 0,
+    });
+    return reply.header("Cache-Control", "no-store").send(data);
+  });
+
+  // 6 问专题聚合只读接口（Q1/Q2/Q3/Q4/Q6）
+  app.get("/api/voc/questions", async (req, reply) => {
+    const q = (req.query ?? {}) as Record<string, unknown>;
+    const brand = typeof q.brand === "string" ? (normalizeBrand(q.brand) ?? undefined) : undefined;
+    const minRec =
+      typeof q.minRecurrenceSamples === "string" && /^\d+$/.test(q.minRecurrenceSamples)
+        ? Number(q.minRecurrenceSamples)
+        : undefined;
+    const data = await queryVocQuestions(sql, {
+      from: parseDateParam(q.from),
+      to: parseDateParam(q.to),
+      brand,
+      modelId: typeof q.modelId === "string" && q.modelId.trim() ? q.modelId.trim() : undefined,
+      country: typeof q.country === "string" && q.country.trim() ? q.country.trim().toUpperCase() : undefined,
+      channel: typeof q.channel === "string" && q.channel.trim() ? q.channel.trim() : undefined,
+      minRecurrenceSamples: minRec,
     });
     return reply.header("Cache-Control", "no-store").send(data);
   });

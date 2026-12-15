@@ -20,6 +20,8 @@ export interface VocOverviewResponse {
     analyzedCount: number;
     pendingCount: number;
     lowSample: boolean;
+    hasDemoData: boolean;
+    demoMentionsCount: number;
     reachTotal: number | null;
     reachMeasuredCount: number;
     reachActualTotal: number;
@@ -94,6 +96,9 @@ export interface VocEvidenceQuery {
   channel?: string;
   mediaGroup?: "social" | "non_social";
   sentiment?: "positive" | "neutral" | "negative" | "mixed";
+  issueKey?: string;
+  tagType?: "aspect" | "next_gen" | "brand_pillar" | "competitor_gap";
+  journeyStage?: "pre_purchase" | "post_purchase" | "general";
   bucketDate?: string;
   granularity?: VocGranularity;
   from?: string;
@@ -196,7 +201,7 @@ export async function queryVocOverview(db: Db, q: VocOverviewQuery): Promise<Voc
   const granularity: VocGranularity = q.granularity === "week" || q.granularity === "month" ? q.granularity : "day";
   const activeBrands = q.brands && q.brands.length > 0 ? q.brands : [...VOC_BRANDS];
 
-  const [rows, pendingRow, modelRows, facetRows] = await Promise.all([
+  const [rows, pendingRow, demoRow, modelRows, facetRows] = await Promise.all([
     db<DailyMetricRow[]>`
       SELECT metric_date, brand, model_id, country_code, channel_category, media_group,
              mentions_cnt, unique_voices_cnt, reach_sum, reach_measured_cnt, reach_actual_sum,
@@ -211,6 +216,17 @@ export async function queryVocOverview(db: Db, q: VocOverviewQuery): Promise<Voc
       ORDER BY metric_date ASC
     `,
     db<{ cnt: number }[]>`SELECT count(*)::int AS cnt FROM voc_feedback_raw WHERE attribution_level = 'pending'`,
+    db<{ cnt: number }[]>`
+      SELECT count(*)::int AS cnt
+      FROM voc_feedback_raw r
+      LEFT JOIN voc_import_batches b ON b.id = r.batch_id
+      WHERE r.attribution_level IN ('model_exact', 'brand_only')
+        AND (
+          r.raw_meta_json->>'isDemo' = 'true'
+          OR b.source_id LIKE 'demo-%'
+          OR b.source_id LIKE 'sample-%'
+        )
+    `,
     db<{ id: string; brand: VocBrand; model_name: string }[]>`
       SELECT id, brand, model_name FROM voc_model_catalog WHERE is_active = true ORDER BY brand, model_name
     `,
@@ -423,6 +439,8 @@ export async function queryVocOverview(db: Db, q: VocOverviewQuery): Promise<Voc
   const countries = [...new Set(facetRows.map((f) => f.country_code).filter(Boolean))].sort();
   const channels = [...new Set(facetRows.map((f) => f.channel_category).filter(Boolean))].sort();
 
+  const demoMentionsCount = demoRow[0]?.cnt ?? 0;
+
   return {
     meta: {
       totalMentions,
@@ -430,6 +448,8 @@ export async function queryVocOverview(db: Db, q: VocOverviewQuery): Promise<Voc
       analyzedCount,
       pendingCount: pendingRow[0]?.cnt ?? 0,
       lowSample: totalMentions < 10,
+      hasDemoData: demoMentionsCount > 0,
+      demoMentionsCount,
       reachTotal: reachMeasuredAll > 0 ? reachSumAll : null,
       reachMeasuredCount: reachMeasuredAll,
       reachActualTotal: reachActualAll,
@@ -478,6 +498,13 @@ export async function queryVocEvidence(db: Db, q: VocEvidenceQuery): Promise<Voc
         AND (${q.channel ?? null}::text IS NULL OR r.channel_category = ${q.channel ?? null}::text)
         AND (${q.mediaGroup ?? null}::text IS NULL OR r.media_group = ${q.mediaGroup ?? null}::text)
         AND (${q.sentiment ?? null}::text IS NULL OR a.sentiment = ${q.sentiment ?? null}::text)
+        AND (${q.journeyStage ?? null}::text IS NULL OR a.journey_stage = ${q.journeyStage ?? null}::text)
+        AND (${q.issueKey ?? null}::text IS NULL OR EXISTS (
+          SELECT 1 FROM voc_feedback_tags t
+          WHERE t.feedback_id = r.id
+            AND t.issue_key = ${q.issueKey ?? null}::text
+            AND (${q.tagType ?? null}::text IS NULL OR t.tag_type = ${q.tagType ?? null}::text)
+        ))
         AND (${fromTs}::timestamptz IS NULL OR r.published_at >= ${fromTs}::timestamptz)
         AND (${toTs}::timestamptz IS NULL OR r.published_at < ${toTs}::timestamptz)
     `,
@@ -528,6 +555,13 @@ export async function queryVocEvidence(db: Db, q: VocEvidenceQuery): Promise<Voc
         AND (${q.channel ?? null}::text IS NULL OR r.channel_category = ${q.channel ?? null}::text)
         AND (${q.mediaGroup ?? null}::text IS NULL OR r.media_group = ${q.mediaGroup ?? null}::text)
         AND (${q.sentiment ?? null}::text IS NULL OR a.sentiment = ${q.sentiment ?? null}::text)
+        AND (${q.journeyStage ?? null}::text IS NULL OR a.journey_stage = ${q.journeyStage ?? null}::text)
+        AND (${q.issueKey ?? null}::text IS NULL OR EXISTS (
+          SELECT 1 FROM voc_feedback_tags t
+          WHERE t.feedback_id = r.id
+            AND t.issue_key = ${q.issueKey ?? null}::text
+            AND (${q.tagType ?? null}::text IS NULL OR t.tag_type = ${q.tagType ?? null}::text)
+        ))
         AND (${fromTs}::timestamptz IS NULL OR r.published_at >= ${fromTs}::timestamptz)
         AND (${toTs}::timestamptz IS NULL OR r.published_at < ${toTs}::timestamptz)
       ORDER BY r.published_at DESC, r.id DESC
