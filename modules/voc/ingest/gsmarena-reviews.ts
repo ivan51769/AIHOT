@@ -30,7 +30,7 @@ export function parseGsmArenaBrandModels(
 ): Array<{ slug: string; id: string; modelTitle: string; reviewUrl: string }> {
   const out: Array<{ slug: string; id: string; modelTitle: string; reviewUrl: string }> = [];
   const seen = new Set<string>();
-  const re = /href="([a-z0-9_]+)-(\d+)\.php"[^>]*>[\s\S]{0,200}?<span>([^<]+)<\/span>/gi;
+  const re = /href="([a-z0-9_]+)-(\d+)\.php"[^>]*>[\s\S]{0,800}?<span>([^<]+)<\/span>/gi;
   let m: RegExpExecArray | null;
   while ((m = re.exec(html)) !== null && out.length < limit) {
     const slug = m[1]!;
