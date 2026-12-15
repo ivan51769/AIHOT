@@ -59,7 +59,8 @@ export const CHANNEL_CATEGORIES = [
   "TikTok",
   "News",
   "Blogs",
-  "Reddit/论坛",
+  "Reddit",
+  "海外社区/论坛",
   "Amazon/电商评论",
   "Other Socials",
   "Web",
@@ -75,9 +76,38 @@ export const SOCIAL_CHANNELS: ReadonlySet<ChannelCategory> = new Set([
   "Instagram",
   "YouTube",
   "TikTok",
-  "Reddit/论坛",
+  "Reddit",
+  "海外社区/论坛",
   "Other Socials",
 ]);
+
+const CHANNEL_ALIASES: Readonly<Record<string, ChannelCategory>> = {
+  reddit: "Reddit",
+  community: "海外社区/论坛",
+  forum: "海外社区/论坛",
+  "海外社区/论坛": "海外社区/论坛",
+  news: "News",
+  blogs: "Blogs",
+  youtube: "YouTube",
+  tiktok: "TikTok",
+  facebook: "Facebook",
+  instagram: "Instagram",
+  x: "X/Twitter",
+  twitter: "X/Twitter",
+  "x/twitter": "X/Twitter",
+  amazon: "Amazon/电商评论",
+  "amazon/电商评论": "Amazon/电商评论",
+  "other socials": "Other Socials",
+  web: "Web",
+};
+
+/** 将 URL 简写或原始渠道名规范化为标准渠道标签（如 community -> 海外社区/论坛） */
+export function normalizeChannelFilter(raw: string | null | undefined): string | undefined {
+  if (!raw) return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  return CHANNEL_ALIASES[trimmed.toLowerCase()] ?? trimmed;
+}
 
 export function mediaGroupForChannel(channel: ChannelCategory): MediaGroup {
   return SOCIAL_CHANNELS.has(channel) ? "social" : "non_social";
@@ -151,7 +181,7 @@ export function computeTransparentReach(
     return { reachValue: null, reachBasis: "unavailable" };
   }
 
-  if (channel === "Reddit/论坛") {
+  if (channel === "Reddit" || channel === "海外社区/论坛") {
     if (metrics.isMainPost && (score !== null || numComments !== null)) {
       return { reachValue: Math.max(10, ((score ?? 0) + (numComments ?? 0) * 2) * 18), reachBasis: "engagement_est" };
     }

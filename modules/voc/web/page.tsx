@@ -6,6 +6,7 @@ import type { Screen } from "../../../apps/web/app/components/shell/screens";
 import { sourceUrl, summarizeReviews, type Match, type Review } from "../analysis";
 import { redditSamples } from "../samples.server";
 import { VOC_TITLE } from "../web";
+import { buildVocUrlSearch, parseVocUrlFilters, type VocUrlFilters } from "./url-filters";
 import { CategoriesShareChart, SentimentBreakdownChart, ShareOfVoiceChart } from "./charts-comparison";
 import { MentionsByCategoriesChart, MentionsReachChart, SentimentByCategoriesChart, SentimentTrendChart } from "./charts-primary";
 import { EvidenceDrawer } from "./evidence-drawer";
@@ -86,9 +87,11 @@ const EMPTY_QUESTIONS: VocQuestionsResponse = {
 export async function loader({ request }: { request: Request }) {
   const url = new URL(request.url);
   const isSample = url.searchParams.get("sample") === "reddit";
+  const initialFilters: VocUrlFilters = parseVocUrlFilters(url.searchParams);
   if (isSample) {
     return data({
       isSample: true as const,
+      initialFilters,
       overview: EMPTY_OVERVIEW,
       questions: EMPTY_QUESTIONS,
       reports: [] as StoredVocReport[],
@@ -97,20 +100,43 @@ export async function loader({ request }: { request: Request }) {
     });
   }
 
-  const query = new URLSearchParams();
-  for (const key of ["from", "to", "granularity", "brands", "modelId", "country", "channel"]) {
+  const ovQuery = new URLSearchParams();
+  const qQuery = new URLSearchParams();
+  for (const key of ["from", "to"]) {
     const val = url.searchParams.get(key);
-    if (val) query.set(key, val);
+    if (val) {
+      ovQuery.set(key, val);
+      qQuery.set(key, val);
+    }
   }
-  const qs = query.toString();
+  ovQuery.set("granularity", initialFilters.granularity);
+  if (initialFilters.brand) {
+    ovQuery.set("brands", initialFilters.brand);
+    qQuery.set("brand", initialFilters.brand);
+  }
+  if (initialFilters.modelId) {
+    ovQuery.set("modelId", initialFilters.modelId);
+    qQuery.set("modelId", initialFilters.modelId);
+  }
+  if (initialFilters.country) {
+    ovQuery.set("country", initialFilters.country);
+    qQuery.set("country", initialFilters.country);
+  }
+  if (initialFilters.channel) {
+    ovQuery.set("channel", initialFilters.channel);
+    qQuery.set("channel", initialFilters.channel);
+  }
+  const ovQs = ovQuery.toString();
+  const qQs = qQuery.toString();
   try {
     const [overview, questions, reportList] = await Promise.all([
-      apiGet<VocOverviewResponse>(`/api/voc/overview${qs ? `?${qs}` : ""}`, { signal: request.signal }),
-      apiGet<VocQuestionsResponse>(`/api/voc/questions${qs ? `?${qs}` : ""}`, { signal: request.signal }),
+      apiGet<VocOverviewResponse>(`/api/voc/overview${ovQs ? `?${ovQs}` : ""}`, { signal: request.signal }),
+      apiGet<VocQuestionsResponse>(`/api/voc/questions${qQs ? `?${qQs}` : ""}`, { signal: request.signal }),
       apiGet<{ reports: StoredVocReport[] }>("/api/voc/reports", { signal: request.signal }).catch(() => ({ reports: [] })),
     ]);
     return data({
       isSample: false as const,
+      initialFilters,
       overview,
       questions,
       reports: reportList.reports,
@@ -120,6 +146,7 @@ export async function loader({ request }: { request: Request }) {
   } catch {
     return data({
       isSample: false as const,
+      initialFilters,
       overview: EMPTY_OVERVIEW,
       questions: EMPTY_QUESTIONS,
       reports: [] as StoredVocReport[],
@@ -174,11 +201,11 @@ export default function VocPage() {
 
   const [overview, setOverview] = useState<VocOverviewResponse>(loaderData.overview);
   const [questions, setQuestions] = useState<VocQuestionsResponse>(loaderData.questions);
-  const [granularity, setGranularity] = useState<VocGranularity>(loaderData.overview.meta.granularity);
-  const [brandFilter, setBrandFilter] = useState("");
-  const [modelFilter, setModelFilter] = useState("");
-  const [countryFilter, setCountryFilter] = useState("");
-  const [channelFilter, setChannelFilter] = useState("");
+  const [granularity, setGranularity] = useState<VocGranularity>(loaderData.initialFilters.granularity);
+  const [brandFilter, setBrandFilter] = useState(loaderData.initialFilters.brand);
+  const [modelFilter, setModelFilter] = useState(loaderData.initialFilters.modelId);
+  const [countryFilter, setCountryFilter] = useState(loaderData.initialFilters.country);
+  const [channelFilter, setChannelFilter] = useState(loaderData.initialFilters.channel);
   const [loadingOverview, setLoadingOverview] = useState(false);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -207,6 +234,15 @@ export default function VocPage() {
       if (m) params.set("modelId", m);
       if (co) params.set("country", co);
       if (ch) params.set("channel", ch);
+
+      if (typeof window !== "undefined") {
+        const nextSearch = buildVocUrlSearch(
+          { brand: b, modelId: m, country: co, channel: ch, granularity: g },
+          window.location.search,
+        );
+        const nextUrl = `${window.location.pathname}${nextSearch}${window.location.hash}`;
+        window.history.replaceState(null, "", nextUrl);
+      }
 
       setLoadingOverview(true);
       try {

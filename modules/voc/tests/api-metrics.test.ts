@@ -34,7 +34,7 @@ test("voc_daily_metrics aggregation and /api/voc/* endpoints serve all 7 charts 
     {
       sourceTier: "L1",
       platform: "Reddit",
-      channelCategory: "Reddit/论坛",
+      channelCategory: "Reddit",
       sourceUrl: "https://www.reddit.com/r/ruggedphones/comments/api2/rugone/",
       sourceItemId: "API_2",
       countryCode: "US",

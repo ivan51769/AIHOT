@@ -30,7 +30,7 @@ export interface LemmySearchResponse {
 
 /**
  * 解析免凭据开源社区 Lemmy（https://lemmy.world/api/v3/search）公开帖子与用户评论。
- * 100% 归入 contentOrigin = "ugc"，channelCategory = "Reddit/论坛"，mediaGroup = "social"。
+ * 100% 归入 contentOrigin = "ugc"，channelCategory = "海外社区/论坛"，mediaGroup = "social"。
  */
 export function parseLemmySearch(payload: LemmySearchResponse): RawFeedbackInput[] {
   const items: RawFeedbackInput[] = [];
@@ -46,7 +46,7 @@ export function parseLemmySearch(payload: LemmySearchResponse): RawFeedbackInput
     items.push({
       sourceTier: "L1",
       platform: "Lemmy",
-      channelCategory: "Reddit/论坛",
+      channelCategory: "海外社区/论坛",
       mediaGroup: "social",
       contentOrigin: "ugc",
       sourceUrl: url,
@@ -77,7 +77,7 @@ export function parseLemmySearch(payload: LemmySearchResponse): RawFeedbackInput
     items.push({
       sourceTier: "L1",
       platform: "Lemmy",
-      channelCategory: "Reddit/论坛",
+      channelCategory: "海外社区/论坛",
       mediaGroup: "social",
       contentOrigin: "ugc",
       sourceUrl: url,

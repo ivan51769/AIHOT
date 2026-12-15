@@ -17,15 +17,25 @@ export function CompetitorGapMatrix({
 }) {
   const [compBrand, setCompBrand] = useState<"" | "blackview" | "oukitel" | "doogee">("");
   const [featureQuery, setFeatureQuery] = useState("");
+  const [showOtherGeneral, setShowOtherGeneral] = useState(false);
 
-  const filtered = useMemo(() => {
+  const { coreRows, otherRows } = useMemo(() => {
     const q = featureQuery.trim().toLowerCase();
-    return data.items.filter((row) => {
+    const matched = data.items.filter((row) => {
       if (compBrand && row.byCompetitor[compBrand] <= 0) return false;
       if (q && !row.labelZh.toLowerCase().includes(q) && !row.topicKey.toLowerCase().includes(q)) return false;
       return true;
     });
+    return {
+      coreRows: matched.filter((row) => row.topicKey !== "other_general"),
+      otherRows: matched.filter((row) => row.topicKey === "other_general"),
+    };
   }, [data.items, compBrand, featureQuery]);
+
+  const filtered = useMemo(
+    () => (showOtherGeneral || featureQuery.trim().length > 0 ? [...coreRows, ...otherRows] : coreRows),
+    [coreRows, otherRows, showOtherGeneral, featureQuery],
+  );
 
   return (
     <section data-voc-question="q5" className="card p-4">
@@ -144,6 +154,18 @@ export function CompetitorGapMatrix({
               ))}
             </tbody>
           </table>
+          {otherRows.length > 0 && featureQuery.trim().length === 0 && (
+            <div className="mt-2 flex items-center justify-between border-t border-line-soft pt-2 text-ui-caption text-ink-3">
+              <span>已沉底折叠「其他综合反馈」（竞品 {otherRows[0]!.totalCompetitorMentions} 条，不占 P0/P1 核心差距位）</span>
+              <button
+                type="button"
+                onClick={() => setShowOtherGeneral((prev) => !prev)}
+                className="text-accent underline underline-offset-2"
+              >
+                {showOtherGeneral ? "收起其他综合反馈" : "展开查看"}
+              </button>
+            </div>
+          )}
         </div>
       )}
     </section>

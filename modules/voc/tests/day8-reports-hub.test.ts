@@ -22,7 +22,7 @@ test("Day 8 daily/weekly/monthly reports generate with restrained low-sample wor
       {
         sourceTier: "L1",
         platform: "Reddit",
-        channelCategory: "Reddit/论坛",
+        channelCategory: "Reddit",
         sourceUrl: "https://www.reddit.com/r/ruggedphones/comments/d8_1/armor28/",
         sourceItemId: "d8_1",
         countryCode: "US",

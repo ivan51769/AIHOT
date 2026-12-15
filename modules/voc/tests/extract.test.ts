@@ -246,7 +246,7 @@ test("budget circuit breaker stops voc.extract when service budget limit is 0", 
   const row: FeedbackRowForExtract = {
     id: "voc_budget_probe",
     platform: "Reddit",
-    channel_category: "Reddit/论坛",
+    channel_category: "Reddit",
     country_code: "US",
     original_lang: "en",
     published_at: "2026-12-14T10:00:00Z",

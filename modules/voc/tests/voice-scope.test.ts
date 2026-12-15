@@ -56,7 +56,7 @@ test("brand official channels are excluded from all VoC stats and third-party me
   const realUgc: RawFeedbackInput = {
     sourceTier: "L1",
     platform: "Reddit",
-    channelCategory: "Reddit/论坛",
+    channelCategory: "海外社区/论坛",
     sourceUrl: "https://www.reddit.com/r/ruggedphones/comments/ugc1/armor28/",
     sourceItemId: "ugc_1",
     countryCode: "US",

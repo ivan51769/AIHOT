@@ -57,8 +57,8 @@ test("L1 Reddit, RSS, YouTube parsers and transparent Reach work without fabrica
     },
   });
   assert.equal(reddit.length, 1);
-  assert.equal(reddit[0]!.channelCategory, "Reddit/论坛");
-  const rReach = computeTransparentReach("Reddit/论坛", reddit[0]!.reachMetrics);
+  assert.equal(reddit[0]!.channelCategory, "Reddit");
+  const rReach = computeTransparentReach("Reddit", reddit[0]!.reachMetrics);
   assert.equal(rReach.reachBasis, "engagement_est");
   assert.equal(rReach.reachValue, (42 + 15 * 2) * 18);
 
@@ -177,10 +177,10 @@ test("20 regression cases (mixed ASIN, multi-candidate, conflict, missing model)
 
     // 6-10: 多个候选型号
     { name: "body compares Armor 28 Ultra and BV9300 Pro", input: mk(6, { bodyOriginal: "Switched from Blackview BV9300 Pro to Ulefone Armor 28 Ultra, both have quirks." }), expectedReason: "多个候选型号" },
-    { name: "body mentions WP35 and V40 Pro", input: mk(7, { sourceTier: "L1", platform: "Reddit", channelCategory: "Reddit/论坛", bodyOriginal: "Should I buy Oukitel WP35 or Doogee V40 Pro?" }), expectedReason: "多个候选型号" },
+    { name: "body mentions WP35 and V40 Pro", input: mk(7, { sourceTier: "L1", platform: "Reddit", channelCategory: "Reddit", bodyOriginal: "Should I buy Oukitel WP35 or Doogee V40 Pro?" }), expectedReason: "多个候选型号" },
     { name: "body mentions RugOne Xever 7 and Xever 7 Pro", input: mk(8, { sourceTier: "L1", platform: "YouTube", channelCategory: "YouTube", bodyOriginal: "Comparing RugOne Xever 7 vs RugOne Xever 7 Pro thermal camera." }), expectedReason: "多个候选型号" },
-    { name: "body mentions two brands without single model", input: mk(9, { sourceTier: "L1", platform: "Reddit", channelCategory: "Reddit/论坛", bodyOriginal: "Ulefone and Doogee both need faster Android security patches." }), expectedReason: "多个候选型号" },
-    { name: "body names one model plus second brand", input: mk(10, { sourceTier: "L1", platform: "Reddit", channelCategory: "Reddit/论坛", bodyOriginal: "My Armor 28 Ultra is heavier than my old Blackview phone." }), expectedReason: "多个候选型号" },
+    { name: "body mentions two brands without single model", input: mk(9, { sourceTier: "L1", platform: "Reddit", channelCategory: "Reddit", bodyOriginal: "Ulefone and Doogee both need faster Android security patches." }), expectedReason: "多个候选型号" },
+    { name: "body names one model plus second brand", input: mk(10, { sourceTier: "L1", platform: "Reddit", channelCategory: "Reddit", bodyOriginal: "My Armor 28 Ultra is heavier than my old Blackview phone." }), expectedReason: "多个候选型号" },
 
     // 11-15: 型号归属冲突
     { name: "body Armor 24 conflicts with variant Armor 28 Ultra", input: mk(11, { variantText: "Armor 28 Ultra", bodyOriginal: "My Armor 24 flashlight stopped working." }), expectedReason: "型号归属冲突" },
@@ -192,7 +192,7 @@ test("20 regression cases (mixed ASIN, multi-candidate, conflict, missing model)
     // 16-20: 缺少具体型号
     { name: "ecommerce review brand only no model", input: mk(16, { brandHint: "ulefone", bodyOriginal: "Ulefone makes tough phones, battery lasts long." }), expectedReason: "缺少具体型号" },
     { name: "ecommerce review series only no exact model", input: mk(17, { bodyOriginal: "My Ulefone Armor phone USB port broke." }), expectedReason: "缺少具体型号" },
-    { name: "reddit review no brand and no model", input: mk(18, { sourceTier: "L1", platform: "Reddit", channelCategory: "Reddit/论坛", bodyOriginal: "This 10500mAh phone drained overnight." }), expectedReason: "缺少具体型号" },
+    { name: "reddit review no brand and no model", input: mk(18, { sourceTier: "L1", platform: "Reddit", channelCategory: "Reddit", bodyOriginal: "This 10500mAh phone drained overnight." }), expectedReason: "缺少具体型号" },
     { name: "invalid javascript URL rejected to pending", input: mk(19, { sourceUrl: "javascript:alert(1)", bodyOriginal: "Ulefone Armor 28 Ultra is great" }), expectedReason: "缺少具体型号" },
     { name: "empty body rejected to pending", input: mk(20, { bodyOriginal: "   ", modelHint: "Ulefone Armor 28 Ultra" }), expectedReason: "缺少具体型号" },
   ];

@@ -35,7 +35,7 @@ test("Day 6 Q1/Q2/Q3/Q4/Q6 metrics match underlying voc_feedback_tags SQL 100% a
     {
       sourceTier: "L1",
       platform: "Reddit",
-      channelCategory: "Reddit/论坛",
+      channelCategory: "Reddit",
       sourceUrl: "https://www.reddit.com/r/ruggedphones/comments/q2/armor28/",
       sourceItemId: "Q_2",
       countryCode: "US",
@@ -59,7 +59,7 @@ test("Day 6 Q1/Q2/Q3/Q4/Q6 metrics match underlying voc_feedback_tags SQL 100% a
     {
       sourceTier: "L1",
       platform: "Reddit",
-      channelCategory: "Reddit/论坛",
+      channelCategory: "Reddit",
       sourceUrl: "https://www.reddit.com/r/ulefone/comments/q4/updates/",
       sourceItemId: "Q_4",
       countryCode: "FR",
@@ -180,11 +180,11 @@ test("Day 6 Q1/Q2/Q3/Q4/Q6 metrics match underlying voc_feedback_tags SQL 100% a
   assert.equal(q.q2NextGen.improve[0]?.postPurchaseCount, 2);
   assert.equal(q.q2NextGen.add[0]?.featureKey, "battery_life");
 
-  // Q3 购前关注与购后不满同时命中 weight_bulk -> expectationGap = true
+  // Q3 购前关注（1/1=100%）与购后不满（2/2=100%）占比持平，差值 0pp < 5pp -> 不误标 expectationGap
   assert.equal(q.q3Journey.prePurchaseFocus[0]?.issueKey, "weight_bulk");
-  assert.equal(q.q3Journey.prePurchaseFocus[0]?.expectationGap, true);
+  assert.equal(q.q3Journey.prePurchaseFocus[0]?.expectationGap, false);
   assert.equal(q.q3Journey.postPurchasePain[0]?.issueKey, "weight_bulk");
-  assert.equal(q.q3Journey.postPurchasePain[0]?.expectationGap, true);
+  assert.equal(q.q3Journey.postPurchasePain[0]?.expectationGap, false);
 
   // Q4 跨国跨平台复发：weight_bulk 在 DE(Amazon) + US(Reddit) 出现 -> >=2国 && >=2平台
   assert.equal(q.q4Recurrence.items.length, 1);

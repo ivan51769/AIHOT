@@ -113,7 +113,7 @@ export function parseRedditListing(
     items.push({
       sourceTier: "L1",
       platform: "Reddit",
-      channelCategory: "Reddit/论坛",
+      channelCategory: "Reddit",
       mediaGroup: "social",
       sourceUrl: permalink,
       sourceItemId: d.id,

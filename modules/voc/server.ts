@@ -12,6 +12,7 @@ import {
 import { queryVocQuestions } from "./aggregate/questions.ts";
 import { parseSocialCsv, SOCIAL_CSV_TEMPLATE } from "./ingest/social-csv.ts";
 import { ingestFeedbackBatch } from "./ingest/store.ts";
+import { normalizeChannelFilter } from "./ingest/types.ts";
 import { pushVocReportToFeishu } from "./report/feishu.ts";
 import { generateVocReport, listVocReports } from "./report/generator.ts";
 
@@ -22,7 +23,10 @@ function parseDateParam(raw: unknown): string | undefined {
 }
 
 function parseGranularity(raw: unknown): VocGranularity {
-  if (raw === "week" || raw === "month") return raw;
+  if (typeof raw !== "string") return "day";
+  const v = raw.trim().toLowerCase();
+  if (v === "week" || v === "weeks") return "week";
+  if (v === "month" || v === "months") return "month";
   return "day";
 }
 
@@ -43,10 +47,10 @@ export function registerVocRoutes(app: FastifyInstance): void {
       from: parseDateParam(q.from),
       to: parseDateParam(q.to),
       granularity: parseGranularity(q.granularity),
-      brands: parseBrands(q.brands),
+      brands: parseBrands(q.brands ?? q.brand),
       modelId: typeof q.modelId === "string" && q.modelId.trim() ? q.modelId.trim() : undefined,
       country: typeof q.country === "string" && q.country.trim() ? q.country.trim().toUpperCase() : undefined,
-      channel: typeof q.channel === "string" && q.channel.trim() ? q.channel.trim() : undefined,
+      channel: normalizeChannelFilter(typeof q.channel === "string" ? q.channel : undefined),
     });
     return reply.header("Cache-Control", "no-store").send(data);
   });
@@ -79,7 +83,7 @@ export function registerVocRoutes(app: FastifyInstance): void {
       brand,
       modelId: typeof q.modelId === "string" && q.modelId.trim() ? q.modelId.trim() : undefined,
       country: typeof q.country === "string" && q.country.trim() ? q.country.trim().toUpperCase() : undefined,
-      channel: typeof q.channel === "string" && q.channel.trim() ? q.channel.trim() : undefined,
+      channel: normalizeChannelFilter(typeof q.channel === "string" ? q.channel : undefined),
       mediaGroup,
       sentiment,
       issueKey: typeof q.issueKey === "string" && q.issueKey.trim() ? q.issueKey.trim() : undefined,
@@ -109,7 +113,7 @@ export function registerVocRoutes(app: FastifyInstance): void {
       brand,
       modelId: typeof q.modelId === "string" && q.modelId.trim() ? q.modelId.trim() : undefined,
       country: typeof q.country === "string" && q.country.trim() ? q.country.trim().toUpperCase() : undefined,
-      channel: typeof q.channel === "string" && q.channel.trim() ? q.channel.trim() : undefined,
+      channel: normalizeChannelFilter(typeof q.channel === "string" ? q.channel : undefined),
       minRecurrenceSamples: minRec,
     });
     return reply.header("Cache-Control", "no-store").send(data);

@@ -187,6 +187,88 @@ function pct(num: number, den: number): number {
   return Number(((num / den) * 100).toFixed(1));
 }
 
+const NOISE_QUOTE_RE =
+  /^(?:i\s+somehow\s+skipped\s+over\s+the\s+title|skipped\s+over\s+the\s+title|i\s+adore\s+mine|enjoyed\s+every\s+one(?:\s+of\s+them)?|i\s+hope\s+i'?m\s+safe|removed\s+with\s+an\s+update|it'?s\s+rugged|also\s+rugged|bootloops?)[.!\s]*$/i;
+
+const SUBSTANTIVE_ENTITY_RE =
+  /\b(ulefone|rugone|blackview|oukitel|doogee|armor|xever|bv\d+|wp\d+|v\d+|battery|mah|charging|camera|flir|thermal|night\s*vision|firmware|rom|root|bootloader|screen|display|speaker|flashlight|led|weight|heavy|pocket|update|android|bloatware|chrome|ads|warranty|repair|parts|microsd|3\.5mm|headphone|5g|ram|swap|waterproof|ip68|ip69|rugged|drop|usb|nfc|gps|sim|price|cost|\$\d+)\b|电池|续航|充电|热成像|夜视|系统|更新|固件|刷机|预装|广告|售后|维修|屏幕|重量|厚重|防水|抗摔|接口|价格|性价比/i;
+
+/**
+ * 从同一主题的多条真实原文引文中挑选最具信息量的代表原声：
+ * - 过滤/降权过短（< 24 字符）或仅感叹/谈论标题本身的噪声句；
+ * - 优先保留 30–180 字符、包含品牌/机型/具体产品部件的真实原文句；
+ * - 100% 保留原始引文子串语义，不改写。
+ */
+export function selectRepresentativeQuote(quotes: readonly (string | null | undefined)[]): string {
+  const unique = [...new Set(quotes.map((q) => (q ?? "").replace(/\s+/g, " ").trim()).filter(Boolean))];
+  if (unique.length === 0) return "";
+
+  let best = unique[0]!;
+  let bestScore = -Infinity;
+
+  for (const q of unique) {
+    let score = 0;
+    const len = q.length;
+    const isNoise = NOISE_QUOTE_RE.test(q);
+    if (isNoise) score -= 120;
+    if (len >= 30 && len <= 180) score += 60;
+    else if (len >= 24 && len < 30) score += 25;
+    else if (len > 180 && len <= 260) score += 35;
+    else if (len > 260) score += 15;
+    else score -= 60; // < 24 字符过短降权
+
+    if (SUBSTANTIVE_ENTITY_RE.test(q)) score += 45;
+    // 含多个词（非单词/双词碎片）
+    if (q.split(/\s+/).length >= 5) score += 15;
+
+    if (score > bestScore || (score === bestScore && q.length > best.length)) {
+      bestScore = score;
+      best = q;
+    }
+  }
+  return best;
+}
+
+/**
+ * Q3 预期落差收紧规则：
+ * 仅当购后负面占比显著高于购前关注（差值 >= 5 个百分点），
+ * 或购后负面 >= 2 条且购前关注为 0 时才标「预期落差」。
+ */
+export function isExpectationGap(input: {
+  preCount: number;
+  preDenom: number;
+  postCount: number;
+  postDenom: number;
+}): boolean {
+  if (input.postCount <= 0) return false;
+  if (input.preCount === 0) return input.postCount >= 2;
+  const prePct = pct(input.preCount, input.preDenom);
+  const postPct = pct(input.postCount, input.postDenom);
+  return postPct - prePct >= 5;
+}
+
+const PRIORITY_RANK: Record<Q5GapRow["priority"], number> = { P0: 0, P1: 1, P2: 2 };
+
+/**
+ * Q5 差距矩阵排序规则：
+ * 1) other_general（其他综合反馈）沉底，不占 P0/P1 核心差距位；
+ * 2) 其余严格按优先级 P0 -> P1 -> P2 排序；
+ * 3) 同优先级按竞品合计条数降序，再按 topicKey 升序。
+ */
+export function sortQ5GapItems(items: readonly Q5GapRow[]): Q5GapRow[] {
+  return [...items].sort((a, b) => {
+    const aOther = a.topicKey === "other_general" ? 1 : 0;
+    const bOther = b.topicKey === "other_general" ? 1 : 0;
+    if (aOther !== bOther) return aOther - bOther;
+    const pDiff = PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
+    if (pDiff !== 0) return pDiff;
+    if (b.totalCompetitorMentions !== a.totalCompetitorMentions) {
+      return b.totalCompetitorMentions - a.totalCompetitorMentions;
+    }
+    return a.topicKey < b.topicKey ? -1 : a.topicKey > b.topicKey ? 1 : 0;
+  });
+}
+
 /**
  * 聚合 Q1 / Q2 / Q3 / Q4 / Q6 五大核心业务问题（直接基于 voc_feedback_raw + voc_feedback_analysis + voc_feedback_tags）。
  * 每个指标均输出分子/分母并在 n < 10 时设置 lowSample = true。
@@ -225,7 +307,7 @@ export async function queryVocQuestions(db: Db, q: VocQuestionsQuery): Promise<V
       label_zh: string;
       polarity: "positive" | "negative";
       cnt: number;
-      sample_quote: string;
+      sample_quotes: string[] | null;
     }[]>`
       SELECT
         t.issue_key,
@@ -233,7 +315,7 @@ export async function queryVocQuestions(db: Db, q: VocQuestionsQuery): Promise<V
         MIN(t.label_zh) AS label_zh,
         t.polarity,
         COUNT(DISTINCT t.feedback_id)::int AS cnt,
-        MIN(t.evidence_quote) AS sample_quote
+        array_agg(DISTINCT t.evidence_quote) AS sample_quotes
       FROM voc_feedback_tags t
       JOIN voc_feedback_raw r ON r.id = t.feedback_id
       WHERE t.tag_type = 'aspect'
@@ -259,7 +341,7 @@ export async function queryVocQuestions(db: Db, q: VocQuestionsQuery): Promise<V
       post_cnt: number;
       pre_cnt: number;
       model_cnt: number;
-      sample_quote: string;
+      sample_quotes: string[] | null;
     }[]>`
       SELECT
         t.action_or_pillar AS action,
@@ -269,7 +351,7 @@ export async function queryVocQuestions(db: Db, q: VocQuestionsQuery): Promise<V
         COUNT(DISTINCT t.feedback_id) FILTER (WHERE a.journey_stage = 'post_purchase')::int AS post_cnt,
         COUNT(DISTINCT t.feedback_id) FILTER (WHERE a.journey_stage = 'pre_purchase')::int AS pre_cnt,
         COUNT(DISTINCT r.model_id) FILTER (WHERE r.model_id IS NOT NULL)::int AS model_cnt,
-        MIN(t.evidence_quote) AS sample_quote
+        array_agg(DISTINCT t.evidence_quote) AS sample_quotes
       FROM voc_feedback_tags t
       JOIN voc_feedback_raw r ON r.id = t.feedback_id
       JOIN voc_feedback_analysis a ON a.feedback_id = r.id
@@ -380,7 +462,7 @@ export async function queryVocQuestions(db: Db, q: VocQuestionsQuery): Promise<V
       ok_cnt: number;
       dg_cnt: number;
       total_cnt: number;
-      sample_quote: string;
+      sample_quotes: string[] | null;
     }[]>`
       SELECT
         t.issue_key AS topic_key,
@@ -393,7 +475,7 @@ export async function queryVocQuestions(db: Db, q: VocQuestionsQuery): Promise<V
         COUNT(DISTINCT t.feedback_id) FILTER (WHERE r.brand = 'oukitel')::int AS ok_cnt,
         COUNT(DISTINCT t.feedback_id) FILTER (WHERE r.brand = 'doogee')::int AS dg_cnt,
         COUNT(DISTINCT t.feedback_id)::int AS total_cnt,
-        MIN(t.evidence_quote) AS sample_quote
+        array_agg(DISTINCT t.evidence_quote) AS sample_quotes
       FROM voc_feedback_tags t
       JOIN voc_feedback_raw r ON r.id = t.feedback_id
       WHERE r.attribution_level IN ('model_exact', 'brand_only')
@@ -471,7 +553,7 @@ export async function queryVocQuestions(db: Db, q: VocQuestionsQuery): Promise<V
       denominator: ownDenom,
       pct: pct(r.cnt, ownDenom),
       lowSample: ownDenom < 10 || r.cnt < 10,
-      sampleQuote: r.sample_quote,
+      sampleQuote: selectRepresentativeQuote(r.sample_quotes ?? []),
     }));
 
   const cons: Q1AspectItem[] = q1Rows
@@ -486,7 +568,7 @@ export async function queryVocQuestions(db: Db, q: VocQuestionsQuery): Promise<V
       denominator: ownDenom,
       pct: pct(r.cnt, ownDenom),
       lowSample: ownDenom < 10 || r.cnt < 10,
-      sampleQuote: r.sample_quote,
+      sampleQuote: selectRepresentativeQuote(r.sample_quotes ?? []),
     }));
 
   const mapQ2 = (action: "add" | "remove" | "improve"): Q2NextGenItem[] =>
@@ -504,11 +586,11 @@ export async function queryVocQuestions(db: Db, q: VocQuestionsQuery): Promise<V
         prePurchaseCount: r.pre_cnt,
         modelCount: r.model_cnt,
         lowSample: allDenom < 10 || r.cnt < 10,
-        sampleQuote: r.sample_quote,
+        sampleQuote: selectRepresentativeQuote(r.sample_quotes ?? []),
       }));
 
-  const preKeys = new Set(q3PreRows.map((r) => r.issue_key));
-  const postKeys = new Set(q3PostRows.map((r) => r.issue_key));
+  const preCountByKey = new Map(q3PreRows.map((r) => [r.issue_key, r.cnt]));
+  const postCountByKey = new Map(q3PostRows.map((r) => [r.issue_key, r.cnt]));
 
   const prePurchaseFocus: Q3JourneyItem[] = q3PreRows.map((r) => ({
     issueKey: r.issue_key,
@@ -518,7 +600,12 @@ export async function queryVocQuestions(db: Db, q: VocQuestionsQuery): Promise<V
     denominator: preDenom,
     pct: pct(r.cnt, preDenom),
     lowSample: preDenom < 10 || r.cnt < 10,
-    expectationGap: postKeys.has(r.issue_key),
+    expectationGap: isExpectationGap({
+      preCount: r.cnt,
+      preDenom,
+      postCount: postCountByKey.get(r.issue_key) ?? 0,
+      postDenom,
+    }),
   }));
 
   const postPurchasePain: Q3JourneyItem[] = q3PostRows.map((r) => ({
@@ -529,7 +616,12 @@ export async function queryVocQuestions(db: Db, q: VocQuestionsQuery): Promise<V
     denominator: postDenom,
     pct: pct(r.cnt, postDenom),
     lowSample: postDenom < 10 || r.cnt < 10,
-    expectationGap: preKeys.has(r.issue_key),
+    expectationGap: isExpectationGap({
+      preCount: preCountByKey.get(r.issue_key) ?? 0,
+      preDenom,
+      postCount: r.cnt,
+      postDenom,
+    }),
   }));
 
   const q4Items: Q4RecurrenceItem[] = q4Rows
@@ -551,38 +643,42 @@ export async function queryVocQuestions(db: Db, q: VocQuestionsQuery): Promise<V
 
   const compDenom = Math.max(0, allDenom - ownDenom);
   const ownSignalMap = new Map(q5OwnRows.map((r) => [r.issue_key, r]));
-  const q5Items: Q5GapRow[] = q5CompRows
-    .map((r) => {
-      const own = ownSignalMap.get(r.topic_key);
-      const ownPos = own?.pos_cnt ?? 0;
-      const ownNeg = own?.neg_cnt ?? 0;
-      const brandSpread = (r.bv_cnt > 0 ? 1 : 0) + (r.ok_cnt > 0 ? 1 : 0) + (r.dg_cnt > 0 ? 1 : 0);
-      const priority: "P0" | "P1" | "P2" =
-        (r.total_cnt >= 5 && ownPos === 0) || (brandSpread >= 2 && ownNeg > ownPos)
-          ? "P0"
-          : r.total_cnt >= 3 || brandSpread >= 2
-            ? "P1"
-            : "P2";
-      return {
-        topicKey: r.topic_key,
-        labelZh: r.label_zh,
-        gapType: r.gap_type,
-        priority,
-        totalCompetitorMentions: r.total_cnt,
-        denominator: compDenom,
-        pct: pct(r.total_cnt, compDenom),
-        lowSample: r.total_cnt < 10 || compDenom < 10,
-        byCompetitor: {
-          blackview: r.bv_cnt,
-          oukitel: r.ok_cnt,
-          doogee: r.dg_cnt,
-        },
-        ownPositiveCount: ownPos,
-        ownNegativeCount: ownNeg,
-        sampleQuote: r.sample_quote,
-      };
-    })
-    .filter((item) => item.ownPositiveCount <= item.totalCompetitorMentions);
+  const q5Items: Q5GapRow[] = sortQ5GapItems(
+    q5CompRows
+      .map((r) => {
+        const own = ownSignalMap.get(r.topic_key);
+        const ownPos = own?.pos_cnt ?? 0;
+        const ownNeg = own?.neg_cnt ?? 0;
+        const brandSpread = (r.bv_cnt > 0 ? 1 : 0) + (r.ok_cnt > 0 ? 1 : 0) + (r.dg_cnt > 0 ? 1 : 0);
+        const isGeneral = r.topic_key === "other_general";
+        const priority: "P0" | "P1" | "P2" = isGeneral
+          ? "P2"
+          : (r.total_cnt >= 5 && ownPos === 0) || (brandSpread >= 2 && ownNeg > ownPos)
+            ? "P0"
+            : r.total_cnt >= 3 || brandSpread >= 2
+              ? "P1"
+              : "P2";
+        return {
+          topicKey: r.topic_key,
+          labelZh: r.label_zh,
+          gapType: r.gap_type,
+          priority,
+          totalCompetitorMentions: r.total_cnt,
+          denominator: compDenom,
+          pct: pct(r.total_cnt, compDenom),
+          lowSample: r.total_cnt < 10 || compDenom < 10,
+          byCompetitor: {
+            blackview: r.bv_cnt,
+            oukitel: r.ok_cnt,
+            doogee: r.dg_cnt,
+          },
+          ownPositiveCount: ownPos,
+          ownNegativeCount: ownNeg,
+          sampleQuote: selectRepresentativeQuote(r.sample_quotes ?? []),
+        };
+      })
+      .filter((item) => item.ownPositiveCount <= item.totalCompetitorMentions),
+  );
 
   const pillarMap = new Map(q6Rows.map((r) => [r.pillar, r]));
   const pillars: Q6PillarCard[] = ALL_PILLARS.map((pillar) => {

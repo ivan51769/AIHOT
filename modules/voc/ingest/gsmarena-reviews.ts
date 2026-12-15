@@ -86,7 +86,7 @@ export function parseGsmArenaUserOpinions(
     items.push({
       sourceTier: "L1",
       platform: "GSMArena User Opinions",
-      channelCategory: "Reddit/论坛",
+      channelCategory: "海外社区/论坛",
       mediaGroup: "social",
       contentOrigin: "ugc",
       sourceUrl: `${baseUrl}?comment=${encodeURIComponent(commentId)}`,

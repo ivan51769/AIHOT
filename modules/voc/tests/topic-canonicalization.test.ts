@@ -43,19 +43,19 @@ test("synonymous expressions canonicalize to the same controlled topic key and s
     sourceId: "canon-test",
     items: [
       {
-        sourceTier: "L1", platform: "Hacker News", channelCategory: "Reddit/论坛",
+        sourceTier: "L1", platform: "Hacker News", channelCategory: "海外社区/论坛",
         sourceUrl: "https://news.ycombinator.com/item?id=c1", sourceItemId: "c1",
         countryCode: "US", originalLang: "en", authorName: "a1", publishedAt: "2026-12-12T10:00:00Z",
         bodyOriginal: "Ulefone Armor 28 Ultra back rubber held up well after concrete drops.",
       },
       {
-        sourceTier: "L1", platform: "Hacker News", channelCategory: "Reddit/论坛",
+        sourceTier: "L1", platform: "Hacker News", channelCategory: "海外社区/论坛",
         sourceUrl: "https://news.ycombinator.com/item?id=c2", sourceItemId: "c2",
         countryCode: "DE", originalLang: "en", authorName: "a2", publishedAt: "2026-12-13T10:00:00Z",
         bodyOriginal: "Ulefone Armor 28 Ultra is bombproof and withstands drops easily, wish it supported GrapheneOS.",
       },
       {
-        sourceTier: "L1", platform: "Hacker News", channelCategory: "Reddit/论坛",
+        sourceTier: "L1", platform: "Hacker News", channelCategory: "海外社区/论坛",
         sourceUrl: "https://news.ycombinator.com/item?id=c3", sourceItemId: "c3",
         countryCode: "UK", originalLang: "en", authorName: "a3", publishedAt: "2026-12-14T10:00:00Z",
         bodyOriginal: "Blackview BV9300 Pro survived falling on concrete, please support Lineage OS or GOS.",
