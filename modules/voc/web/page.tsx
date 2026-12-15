@@ -1,197 +1,423 @@
-﻿// Table, original-review disclosure, and suggestion evidence adapted from VoC Platform v1.3.12.
-// Copyright (c) 2026 RugOne Team. MIT License, see LICENSE.
-import { Fragment, useMemo, useState } from "react";
+﻿import { useCallback, useMemo, useState } from "react";
 import { data, Link, useLoaderData } from "react-router";
+import { apiGet } from "../../../apps/web/app/lib/api.server";
 import { PhoneBar } from "../../../apps/web/app/components/shell/PhoneBar";
 import type { Screen } from "../../../apps/web/app/components/shell/screens";
 import { sourceUrl, summarizeReviews, type Match, type Review } from "../analysis";
 import { redditSamples } from "../samples.server";
 import { VOC_TITLE } from "../web";
+import { CategoriesShareChart, SentimentBreakdownChart, ShareOfVoiceChart } from "./charts-comparison";
+import { MentionsByCategoriesChart, MentionsReachChart, SentimentByCategoriesChart, SentimentTrendChart } from "./charts-primary";
+import { EvidenceDrawer } from "./evidence-drawer";
+import {
+  formatCompactNumber,
+  type DrilldownFilter,
+  type VocEvidenceResponse,
+  type VocGranularity,
+  type VocOverviewResponse,
+} from "./types";
 
 export const handle: Screen = { name: VOC_TITLE, tab: "me" };
 export const meta = () => [{ title: VOC_TITLE + " · 三防竞品情报" }, { name: "robots", content: "noindex" }];
 export const headers = () => ({ "Cache-Control": "no-store" });
 
-export function loader({ request }: { request: Request }) {
-  const isSample = new URL(request.url).searchParams.get("sample") === "reddit";
-  return data({ isSample, ...summarizeReviews(isSample ? redditSamples : []) });
+const EMPTY_OVERVIEW: VocOverviewResponse = {
+  meta: {
+    totalMentions: 0,
+    uniqueVoices: 0,
+    analyzedCount: 0,
+    pendingCount: 0,
+    lowSample: true,
+    reachTotal: null,
+    reachMeasuredCount: 0,
+    reachActualTotal: 0,
+    granularity: "day",
+    from: null,
+    to: null,
+  },
+  filters: {
+    brands: [
+      { key: "ulefone", label: "Ulefone" },
+      { key: "rugone", label: "RugOne" },
+      { key: "blackview", label: "Blackview" },
+      { key: "oukitel", label: "Oukitel" },
+      { key: "doogee", label: "Doogee" },
+    ],
+    models: [],
+    countries: [],
+    channels: [],
+  },
+  mentionsAndReach: [],
+  mentionsByCategories: [],
+  sentimentTrend: [],
+  sentimentByCategories: [],
+  shareOfVoice: { total: [], social: [], non_social: [] },
+  sentimentBreakdown: [],
+  categoriesShare: [],
+};
+
+export async function loader({ request }: { request: Request }) {
+  const url = new URL(request.url);
+  const isSample = url.searchParams.get("sample") === "reddit";
+  if (isSample) {
+    return data({
+      isSample: true as const,
+      overview: EMPTY_OVERVIEW,
+      apiError: null as string | null,
+      sampleSummary: summarizeReviews(redditSamples),
+    });
+  }
+
+  const query = new URLSearchParams();
+  for (const key of ["from", "to", "granularity", "brands", "modelId", "country", "channel"]) {
+    const val = url.searchParams.get(key);
+    if (val) query.set(key, val);
+  }
+  const qs = query.toString();
+  try {
+    const overview = await apiGet<VocOverviewResponse>(`/api/voc/overview${qs ? `?${qs}` : ""}`, {
+      signal: request.signal,
+    });
+    return data({ isSample: false as const, overview, apiError: null as string | null, sampleSummary: null });
+  } catch {
+    return data({
+      isSample: false as const,
+      overview: EMPTY_OVERVIEW,
+      apiError: "暂时无法读取 VoC 聚合接口，请稍后刷新。",
+      sampleSummary: null,
+    });
+  }
 }
 
-const linkStyle = "inline-flex min-h-11 items-center font-medium text-accent underline underline-offset-2 sm:min-h-8";
-const cell = "min-w-0 [overflow-wrap:anywhere] sm:table-cell sm:p-2.5";
-const selectStyle = "min-h-9 rounded-control border border-line bg-surface px-2.5 text-ui-label text-ink outline-none transition-colors focus:border-accent";
+const selectStyle =
+  "min-h-9 rounded-control border border-line bg-surface px-2.5 text-ui-label text-ink outline-none transition-colors focus:border-accent";
 
-function Evidence({ review, match }: { review: Review; match?: Match }) {
+function SampleEvidence({ review, match }: { review: Review; match?: Match }) {
   const original = sourceUrl(review.url);
-  const basis = match && sourceUrl(match.url);
   return (
-    <div className="space-y-2 text-ui-body-sm [overflow-wrap:anywhere]">
-      <p className="text-ui-label font-semibold text-ink-3">原评节选</p>
-      <blockquote className="whitespace-pre-line border-l-2 border-line-strong pl-3 leading-relaxed text-ink-2">{review.original}</blockquote>
-      {review.translation && <p className="leading-relaxed text-ink-2"><strong>中文译文</strong> · {review.translation}</p>}
-      {match && <p className="leading-relaxed text-ink-3"><strong>型号依据</strong> · {match.basis === "original" ? "原评明确指名" : "已核验上下文"} · {match.excerpt}</p>}
-      <div className="flex flex-wrap gap-x-4">
-        {original && <a href={original} target="_blank" rel="noreferrer" className={linkStyle}>定位原评</a>}
-        {basis && basis !== original && <a href={basis} target="_blank" rel="noreferrer" className={linkStyle}>查看型号依据</a>}
-      </div>
+    <div className="space-y-1.5 text-ui-body-sm">
+      <blockquote className="whitespace-pre-line border-l-2 border-line-strong pl-3 text-ink-2">{review.original}</blockquote>
+      {review.translation && <p className="text-ink-2"><strong>中文译文：</strong>{review.translation}</p>}
+      {match && <p className="text-ink-3"><strong>型号依据：</strong>{match.excerpt}</p>}
+      {original && <a href={original} target="_blank" rel="noreferrer" className="text-accent underline underline-offset-2">查看原评</a>}
     </div>
   );
 }
 
 export default function VocPage() {
-  const { isSample, painPoints, models, pending } = useLoaderData<typeof loader>();
-  const [opened, setOpened] = useState<Set<string>>(new Set());
-  const [brandFilter, setBrandFilter] = useState("");
-  const [componentFilter, setComponentFilter] = useState("");
-  const columns = ["品牌", "准确型号", "平台", "部件", "具体问题", "样本数"];
-  const confirmed = models.reduce((total, model) => total + model.samples, 0);
+  const loaderData = useLoaderData<typeof loader>();
 
-  const brands = useMemo(() => [...new Set(painPoints.map((p) => p.model.brand))].sort(), [painPoints]);
-  const components = useMemo(() => [...new Set(painPoints.map((p) => p.issue.component))].sort(), [painPoints]);
-  const filteredPoints = useMemo(
-    () => painPoints.filter((p) => (!brandFilter || p.model.brand === brandFilter) && (!componentFilter || p.issue.component === componentFilter)),
-    [painPoints, brandFilter, componentFilter],
-  );
-  const hasFilter = Boolean(brandFilter || componentFilter);
-  const allExpanded = filteredPoints.length > 0 && filteredPoints.every((p) => opened.has(p.key));
-
-  return (
-    <div className="pb-6">
-      <PhoneBar back={{ to: "/more", label: "我的" }} title={VOC_TITLE} />
-      <header className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h1 data-page-title className="text-ui-heading-plus font-semibold leading-tight">{VOC_TITLE}</h1>
-        <Link to={isSample ? "/voc" : "/voc?sample=reddit"} className={linkStyle}>{isSample ? "返回站点数据" : "查看 Reddit 验收样本"}</Link>
-      </header>
-      {isSample && <p className="mb-3 rounded-control bg-accent-soft px-3 py-2 text-ui-body-sm text-ink-2">公开 Reddit 验收样本，仅供核验页面和归属规则。每个型号只有一条已确认反馈，无法据此判断问题普遍性。</p>}
-      <p className="mb-4 text-ui-body-sm leading-relaxed text-ink-3">反馈无法确认到具体型号时，型号级分析没有意义。待确认反馈不计入型号样本数、排名或改良建议。</p>
-      <section aria-labelledby="pain-points">
-        <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-          <h2 id="pain-points" className="text-ui-body-lg font-semibold">痛点列表</h2>
-          <p className="text-ui-label text-ink-3">{models.length} 个型号 · {confirmed} 条已确认反馈 · {pending.length} 条待确认</p>
-        </div>
-
-        {painPoints.length > 0 && (
-          <div className="mb-3 flex flex-wrap items-center gap-2">
-            <select aria-label="按品牌筛选" value={brandFilter} onChange={(e) => setBrandFilter(e.target.value)} className={selectStyle}>
-              <option value="">全部品牌（{brands.length}）</option>
-              {brands.map((b) => <option key={b} value={b}>{b}</option>)}
-            </select>
-            <select aria-label="按部件筛选" value={componentFilter} onChange={(e) => setComponentFilter(e.target.value)} className={selectStyle}>
-              <option value="">全部部件（{components.length}）</option>
-              {components.map((c) => <option key={c} value={c}>{c}</option>)}
-            </select>
-            {hasFilter && (
-              <button
-                type="button"
-                onClick={() => { setBrandFilter(""); setComponentFilter(""); }}
-                className="inline-flex min-h-9 items-center rounded-control border border-line px-2.5 text-ui-label text-ink-3 transition-colors hover:bg-well hover:text-ink"
-              >
-                重置筛选
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setOpened(allExpanded ? new Set() : new Set(filteredPoints.map((p) => p.key)))}
-              className="ml-auto inline-flex min-h-9 items-center rounded-control border border-line bg-surface px-2.5 text-ui-label text-ink-2 transition-colors hover:border-line-strong hover:text-ink"
-            >
-              {allExpanded ? "收起全部原评" : "展开全部原评"}
-            </button>
-          </div>
-        )}
-
-        {filteredPoints.length ? (
-          <table aria-labelledby="pain-points" className="card block w-full text-left text-ui-body-sm sm:table">
-            <thead className="sr-only sm:not-sr-only sm:table-header-group">
-              <tr className="border-b border-line text-ui-label text-ink-3">
-                {columns.map((column) => <th key={column} scope="col" className="p-2.5 font-semibold">{column}</th>)}
-              </tr>
-            </thead>
-            <tbody className="block sm:table-row-group">
-              {filteredPoints.map((point, i) => {
-                const on = opened.has(point.key);
-                const id = "voc-evidence-" + i;
-                return (
-                  <Fragment key={point.key}>
-                    <tr className="grid grid-cols-2 gap-x-3 gap-y-2 border-b border-line-soft p-3 transition-colors hover:bg-surface-2 sm:table-row sm:p-0">
-                      <td className={cell}>
-                        <span aria-hidden="true" className="block text-ui-caption font-normal text-ink-4 sm:hidden">品牌</span>
-                        <Link to={`/all?q=${encodeURIComponent(point.model.brand)}`} className="hover:text-accent hover:underline" title={`检索 ${point.model.brand} 相关情报`}>
-                          {point.model.brand}
-                        </Link>
-                      </td>
-                      {[point.model.model, point.platform, point.issue.component, point.issue.description].map((value, idx) => (
-                        <td key={columns[idx + 1]} className={cell + (idx === 3 ? " col-span-2" : "") + (idx === 0 ? " font-semibold" : "")}>
-                          <span aria-hidden="true" className="block text-ui-caption font-normal text-ink-4 sm:hidden">{columns[idx + 1]}</span>
-                          {value}
-                        </td>
-                      ))}
-                      <td className={cell + " col-span-2 sm:whitespace-nowrap"}>
-                        <button type="button" aria-expanded={on} aria-controls={id} className={linkStyle}
-                          onClick={() => setOpened((current) => {
-                            const next = new Set(current);
-                            if (next.has(point.key)) next.delete(point.key);
-                            else next.add(point.key);
-                            return next;
-                          })}>
-                          {on ? "收起原评" : "展开原评"} · {point.evidence.length} 条
-                        </button>
-                      </td>
-                    </tr>
-                    <tr id={id} hidden={!on} className={on ? "block bg-bg-sunk sm:table-row" : ""}>
-                      <td colSpan={columns.length} className="block p-3 sm:table-cell">
-                        {on && point.evidence.map(({ review, match }) => <Evidence key={review.id} review={review} match={match} />)}
-                      </td>
-                    </tr>
-                  </Fragment>
-                );
-              })}
-            </tbody>
-          </table>
-        ) : painPoints.length > 0 ? (
-          <div className="card p-4 text-ui-body-sm text-ink-3">
-            当前筛选条件下暂无匹配痛点。
-            <button type="button" onClick={() => { setBrandFilter(""); setComponentFilter(""); }} className="ml-2 font-medium text-accent underline underline-offset-2">
-              重置筛选
-            </button>
-          </div>
-        ) : (
-          <div className="card space-y-3 p-4 text-ui-body-sm text-ink-3">
-            <p className="text-ink-2">当前站点尚未接入可核验的用户评论（为避免误导判断，未接入真实评论前不展示估算或示例统计）。</p>
-            <div className="flex flex-wrap items-center gap-3">
-              <Link to="/voc?sample=reddit" className="inline-flex min-h-9 items-center rounded-control bg-accent px-3 text-ui-label font-medium text-[var(--accent-contrast)] transition-opacity hover:opacity-90">
-                查看 Reddit 验收样本
-              </Link>
-              <Link to="/all?category=reviews" className="inline-flex min-h-9 items-center rounded-control border border-line bg-surface px-3 text-ui-label text-ink-2 transition-colors hover:border-line-strong hover:text-ink">
-                浏览全部动态中的评测口碑
-              </Link>
-            </div>
-          </div>
-        )}
-      </section>
-      {!!filteredPoints.length && <section aria-labelledby="voc-suggestions" className="mt-5">
-        <h2 id="voc-suggestions" className="mb-2 text-ui-body-lg font-semibold">改良建议</h2>
-        <div className="card divide-y divide-line-soft px-3">
-          {filteredPoints.map((point) => (
-            <div key={point.key} className="py-3">
-              <h3 className="text-ui-body font-semibold">{point.model.brand} {point.model.model} · {point.issue.component}</h3>
-              <p className="mt-1 text-ui-body-sm leading-relaxed text-ink-2">{point.issue.verification}</p>
-              <details>
-                <summary className={linkStyle + " cursor-pointer"}>展开建议证据 · {point.evidence.length} 条原评</summary>
-                {point.evidence.map(({ review, match }) => <Evidence key={review.id} review={review} match={match} />)}
-              </details>
+  if (loaderData.isSample && loaderData.sampleSummary) {
+    const { painPoints, models, pending } = loaderData.sampleSummary;
+    return (
+      <div className="pb-6">
+        <PhoneBar back={{ to: "/more", label: "我的" }} title={VOC_TITLE} />
+        <header className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h1 data-page-title className="text-ui-heading-plus font-semibold text-ink">{VOC_TITLE} · Reddit 验收样本</h1>
+          <Link to="/voc" className="text-ui-label font-medium text-accent underline underline-offset-2">返回 7 图监测看板</Link>
+        </header>
+        <p className="mb-3 rounded-control bg-accent-soft px-3 py-2 text-ui-body-sm text-ink-2">
+          公开 Reddit 验收样本（{models.length} 个已确认型号，{pending.length} 条待核），仅供核验防混评与归属规则。
+        </p>
+        <div className="space-y-3">
+          {painPoints.map((p) => (
+            <div key={p.key} className="card p-3">
+              <p className="font-semibold text-ink">{p.model.brand} {p.model.model} · {p.issue.component}（n = {p.evidence.length}）</p>
+              <p className="mt-1 text-ui-body-sm text-ink-2">{p.issue.description}</p>
+              <div className="mt-2">{p.evidence.map((e) => <SampleEvidence key={e.review.id} review={e.review} match={e.match} />)}</div>
             </div>
           ))}
         </div>
-      </section>}
-      {!!pending.length && <details className="card mt-4 px-3">
-        <summary className={linkStyle + " cursor-pointer"}>待确认 · {pending.length} 条</summary>
-        <ul className="divide-y divide-line-soft">
-          {pending.map(({ review, reason }) => <li key={review.id} className="py-3">
-            <p className="mb-2 text-ui-body-sm font-semibold">{review.platform} · {reason}</p>
-            <Evidence review={review} />
-          </li>)}
-        </ul>
-      </details>}
+      </div>
+    );
+  }
+
+  const [overview, setOverview] = useState<VocOverviewResponse>(loaderData.overview);
+  const [granularity, setGranularity] = useState<VocGranularity>(loaderData.overview.meta.granularity);
+  const [brandFilter, setBrandFilter] = useState("");
+  const [modelFilter, setModelFilter] = useState("");
+  const [countryFilter, setCountryFilter] = useState("");
+  const [channelFilter, setChannelFilter] = useState("");
+  const [loadingOverview, setLoadingOverview] = useState(false);
+
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerFilter, setDrawerFilter] = useState<DrilldownFilter | null>(null);
+  const [drawerLoading, setDrawerLoading] = useState(false);
+  const [drawerError, setDrawerError] = useState<string | null>(null);
+  const [drawerData, setDrawerData] = useState<VocEvidenceResponse | null>(null);
+
+  const fetchOverview = useCallback(
+    async (next: {
+      granularity?: VocGranularity;
+      brand?: string;
+      modelId?: string;
+      country?: string;
+      channel?: string;
+    }) => {
+      const g = next.granularity ?? granularity;
+      const b = next.brand ?? brandFilter;
+      const m = next.modelId ?? modelFilter;
+      const co = next.country ?? countryFilter;
+      const ch = next.channel ?? channelFilter;
+
+      const params = new URLSearchParams();
+      params.set("granularity", g);
+      if (b) params.set("brands", b);
+      if (m) params.set("modelId", m);
+      if (co) params.set("country", co);
+      if (ch) params.set("channel", ch);
+
+      setLoadingOverview(true);
+      try {
+        const res = await fetch(`/api/voc/overview?${params.toString()}`, { headers: { accept: "application/json" } });
+        if (res.ok) {
+          const json = (await res.json()) as VocOverviewResponse;
+          setOverview(json);
+        }
+      } finally {
+        setLoadingOverview(false);
+      }
+    },
+    [granularity, brandFilter, modelFilter, countryFilter, channelFilter],
+  );
+
+  const openDrilldown = useCallback(
+    async (filter: DrilldownFilter) => {
+      setDrawerFilter(filter);
+      setDrawerOpen(true);
+      setDrawerLoading(true);
+      setDrawerError(null);
+      setDrawerData(null);
+
+      const params = new URLSearchParams();
+      const brand = filter.brand ?? (brandFilter || undefined);
+      const modelId = filter.modelId ?? (modelFilter || undefined);
+      const country = filter.country ?? (countryFilter || undefined);
+      const channel = filter.channel ?? (channelFilter || undefined);
+
+      if (brand) params.set("brand", brand);
+      if (modelId) params.set("modelId", modelId);
+      if (country) params.set("country", country);
+      if (channel) params.set("channel", channel);
+      if (filter.mediaGroup) params.set("mediaGroup", filter.mediaGroup);
+      if (filter.sentiment) params.set("sentiment", filter.sentiment);
+      if (filter.bucketDate) {
+        params.set("bucketDate", filter.bucketDate);
+        params.set("granularity", filter.granularity ?? granularity);
+      }
+
+      try {
+        const res = await fetch(`/api/voc/evidence?${params.toString()}`, { headers: { accept: "application/json" } });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = (await res.json()) as VocEvidenceResponse;
+        setDrawerData(json);
+      } catch (err) {
+        setDrawerError(`拉取原评证据失败：${(err as Error).message}`);
+      } finally {
+        setDrawerLoading(false);
+      }
+    },
+    [brandFilter, modelFilter, countryFilter, channelFilter, granularity],
+  );
+
+  const visibleModels = useMemo(
+    () => (brandFilter ? overview.filters.models.filter((m) => m.brand === brandFilter) : overview.filters.models),
+    [overview.filters.models, brandFilter],
+  );
+
+  const allChannels = useMemo(
+    () => overview.mentionsByCategories.map((c) => c.channel),
+    [overview.mentionsByCategories],
+  );
+
+  const { meta: m } = overview;
+
+  return (
+    <div className="space-y-4 pb-8" data-voc-dashboard>
+      <PhoneBar back={{ to: "/more", label: "我的" }} title={VOC_TITLE} />
+
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 data-page-title className="text-ui-heading-plus font-semibold leading-tight text-ink">
+            全球用户声音监测（VoC）
+          </h1>
+          <p className="mt-1 text-ui-caption text-ink-3">
+            覆盖 Ulefone · RugOne · Blackview · Oukitel · Doogee 五品牌；待核/混评样本不计入统计，Reach 采用透明实测/互动口径（无数据显式标注「不可得」）。
+          </p>
+        </div>
+        <Link to="/voc?sample=reddit" className="text-ui-label font-medium text-accent underline underline-offset-2">
+          查看 Reddit 归属验收样本
+        </Link>
+      </header>
+
+      {loaderData.apiError && (
+        <div className="rounded-card border border-[var(--voc-neg)]/40 bg-surface p-3 text-ui-body-sm text-[var(--voc-neg)]">
+          {loaderData.apiError}
+        </div>
+      )}
+
+      {/* 顶部样本量与 Reach 透明汇总卡片 */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="card p-3">
+          <p className="text-ui-caption text-ink-3">已确认声量（Mentions）</p>
+          <p className="mt-1 text-ui-heading font-semibold tabular-nums text-ink">{m.totalMentions}</p>
+          <p className="mt-0.5 text-ui-caption-sm text-ink-4">独立声音 n = {m.uniqueVoices}</p>
+        </div>
+        <div className="card p-3">
+          <p className="text-ui-caption text-ink-3">总触达（Reach）</p>
+          <p className="mt-1 text-ui-heading font-semibold tabular-nums text-ink">
+            {m.reachTotal !== null ? formatCompactNumber(m.reachTotal) : "不可得"}
+          </p>
+          <p className="mt-0.5 text-ui-caption-sm text-ink-4">
+            {m.reachMeasuredCount > 0 ? `有口径样本 ${m.reachMeasuredCount}/${m.totalMentions}` : "当前渠道无可验证触达口径"}
+          </p>
+        </div>
+        <div className="card p-3">
+          <p className="text-ui-caption text-ink-3">已完成 6 问抽取</p>
+          <p className="mt-1 text-ui-heading font-semibold tabular-nums text-ink">{m.analyzedCount}</p>
+          <p className="mt-0.5 text-ui-caption-sm text-ink-4">原文证据子串强校验</p>
+        </div>
+        <div className="card p-3">
+          <p className="text-ui-caption text-ink-3">待核拦截队列（Pending）</p>
+          <p className="mt-1 text-ui-heading font-semibold tabular-nums text-ink">{m.pendingCount}</p>
+          <p className="mt-0.5 text-ui-caption-sm text-ink-4">混评/多候选/缺型号不入榜</p>
+        </div>
+      </div>
+
+      {m.lowSample && (
+        <div className="rounded-card border border-[var(--voc-mix)]/50 bg-accent-soft px-3 py-2 text-ui-caption text-ink-2">
+          <strong>低样本提示（n = {m.totalMentions} &lt; 10）：</strong>当前筛选条件下样本量不足，图表仅作原始记录参考，不出趋势或竞品结论。
+        </div>
+      )}
+
+      {/* 全局筛选器 */}
+      <div className="card flex flex-wrap items-center gap-2 p-3">
+        <select
+          aria-label="筛选品牌"
+          value={brandFilter}
+          onChange={(e) => {
+            const val = e.target.value;
+            setBrandFilter(val);
+            setModelFilter("");
+            void fetchOverview({ brand: val, modelId: "" });
+          }}
+          className={selectStyle}
+        >
+          <option value="">全部五品牌</option>
+          {overview.filters.brands.map((b) => (
+            <option key={b.key} value={b.key}>{b.label}</option>
+          ))}
+        </select>
+
+        <select
+          aria-label="筛选机型"
+          value={modelFilter}
+          onChange={(e) => {
+            const val = e.target.value;
+            setModelFilter(val);
+            void fetchOverview({ modelId: val });
+          }}
+          className={selectStyle}
+        >
+          <option value="">全部机型（{visibleModels.length}）</option>
+          {visibleModels.map((mod) => (
+            <option key={mod.id} value={mod.id}>{mod.modelName}</option>
+          ))}
+        </select>
+
+        <select
+          aria-label="筛选国家"
+          value={countryFilter}
+          onChange={(e) => {
+            const val = e.target.value;
+            setCountryFilter(val);
+            void fetchOverview({ country: val });
+          }}
+          className={selectStyle}
+        >
+          <option value="">全部国家</option>
+          {overview.filters.countries.map((c) => (
+            <option key={c} value={c}>{c}</option>
+          ))}
+        </select>
+
+        <select
+          aria-label="筛选渠道"
+          value={channelFilter}
+          onChange={(e) => {
+            const val = e.target.value;
+            setChannelFilter(val);
+            void fetchOverview({ channel: val });
+          }}
+          className={selectStyle}
+        >
+          <option value="">全部渠道</option>
+          {overview.filters.channels.map((c) => (
+            <option key={c} value={c}>{c}</option>
+          ))}
+        </select>
+
+        {(brandFilter || modelFilter || countryFilter || channelFilter) && (
+          <button
+            type="button"
+            onClick={() => {
+              setBrandFilter("");
+              setModelFilter("");
+              setCountryFilter("");
+              setChannelFilter("");
+              void fetchOverview({ brand: "", modelId: "", country: "", channel: "" });
+            }}
+            className="inline-flex min-h-9 items-center rounded-control border border-line px-2.5 text-ui-label text-ink-3 hover:text-ink"
+          >
+            重置筛选
+          </button>
+        )}
+
+        {loadingOverview && <span className="ml-auto text-ui-caption text-ink-3">更新中...</span>}
+      </div>
+
+      {/* 7 张核心交互图表 */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <MentionsReachChart
+          data={overview.mentionsAndReach}
+          granularity={granularity}
+          onGranularityChange={(g) => {
+            setGranularity(g);
+            void fetchOverview({ granularity: g });
+          }}
+          onDrill={openDrilldown}
+        />
+        <MentionsByCategoriesChart data={overview.mentionsByCategories} onDrill={openDrilldown} />
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <SentimentTrendChart
+          data={overview.sentimentTrend}
+          granularity={granularity}
+          onGranularityChange={(g) => {
+            setGranularity(g);
+            void fetchOverview({ granularity: g });
+          }}
+          onDrill={openDrilldown}
+        />
+        <SentimentByCategoriesChart data={overview.sentimentByCategories} onDrill={openDrilldown} />
+      </div>
+
+      <ShareOfVoiceChart data={overview.shareOfVoice} onDrill={openDrilldown} />
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <SentimentBreakdownChart data={overview.sentimentBreakdown} onDrill={openDrilldown} />
+        <CategoriesShareChart data={overview.categoriesShare} allChannels={allChannels} onDrill={openDrilldown} />
+      </div>
+
+      <EvidenceDrawer
+        open={drawerOpen}
+        filter={drawerFilter}
+        loading={drawerLoading}
+        error={drawerError}
+        data={drawerData}
+        onClose={() => setDrawerOpen(false)}
+      />
     </div>
   );
 }
