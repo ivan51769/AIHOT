@@ -1,7 +1,8 @@
 import type { FastifyInstance } from "fastify";
+import { sessionPrincipal } from "@aihot/backend/admin/auth";
 import { sql } from "@aihot/backend/db";
 import type { ServerModule } from "@aihot/backend/modules";
-import { normalizeBrand, type VocBrand } from "./catalog.ts";
+import { loadModelCatalog, normalizeBrand, type VocBrand } from "./catalog.ts";
 import { rebuildVocDailyMetrics } from "./aggregate/metrics.ts";
 import {
   queryVocEvidence,
@@ -9,6 +10,8 @@ import {
   type VocGranularity,
 } from "./aggregate/query.ts";
 import { queryVocQuestions } from "./aggregate/questions.ts";
+import { parseSocialCsv, SOCIAL_CSV_TEMPLATE } from "./ingest/social-csv.ts";
+import { ingestFeedbackBatch } from "./ingest/store.ts";
 
 function parseDateParam(raw: unknown): string | undefined {
   if (typeof raw !== "string") return undefined;
@@ -139,6 +142,129 @@ export function registerVocRoutes(app: FastifyInstance): void {
         publishedAt: new Date(r.published_at).toISOString(),
       })),
     });
+  });
+
+  // L3 社媒标准 CSV 模板下载（UTF-8 带 BOM 兼容 Excel）
+  app.get("/api/voc/import/template", async (_req, reply) => {
+    return reply
+      .header("Content-Type", "text/csv; charset=utf-8")
+      .header("Content-Disposition", 'attachment; filename="voc-social-import-template.csv"')
+      .header("Cache-Control", "no-store")
+      .send(SOCIAL_CSV_TEMPLATE);
+  });
+
+  // 后台只读：最近导入批次与待核队列（仅管理员可读）
+  app.get("/api/admin/voc/import-overview", async (req, reply) => {
+    reply.header("Cache-Control", "no-store");
+    const admin = await sessionPrincipal(req.headers.cookie);
+    if (!admin) return reply.code(401).send({ error: "unauthorized" });
+    const [batches, pending] = await Promise.all([
+      sql<{
+        id: string;
+        ingest_mode: string;
+        source_id: string | null;
+        operator: string | null;
+        file_name: string | null;
+        total_rows: number;
+        inserted_rows: number;
+        deduped_rows: number;
+        pending_rows: number;
+        created_at: Date;
+      }[]>`
+        SELECT id, ingest_mode, source_id, operator, file_name, total_rows, inserted_rows, deduped_rows, pending_rows, created_at
+        FROM voc_import_batches
+        ORDER BY created_at DESC
+        LIMIT 20
+      `,
+      sql<{
+        id: string;
+        platform: string;
+        country_code: string;
+        pending_reason: string | null;
+        body_original: string;
+        canonical_url: string;
+        published_at: Date;
+      }[]>`
+        SELECT id, platform, country_code, pending_reason, body_original, canonical_url, published_at
+        FROM voc_feedback_raw
+        WHERE attribution_level = 'pending'
+        ORDER BY published_at DESC
+        LIMIT 30
+      `,
+    ]);
+    return {
+      csrf: admin.csrf,
+      operator: admin.name,
+      batches: batches.map((b) => ({
+        id: b.id,
+        ingestMode: b.ingest_mode,
+        sourceId: b.source_id,
+        operator: b.operator,
+        fileName: b.file_name,
+        totalRows: b.total_rows,
+        insertedRows: b.inserted_rows,
+        dedupedRows: b.deduped_rows,
+        pendingRows: b.pending_rows,
+        createdAt: new Date(b.created_at).toISOString(),
+      })),
+      pending: pending.map((p) => ({
+        id: p.id,
+        platform: p.platform,
+        countryCode: p.country_code,
+        reason: p.pending_reason ?? "缺少具体型号",
+        bodyOriginal: p.body_original,
+        sourceUrl: p.canonical_url,
+        publishedAt: new Date(p.published_at).toISOString(),
+      })),
+    };
+  });
+
+  // 后台写入：L3 社媒 CSV / 历史手工表一键导入与批次校验回执（仅管理员 + CSRF）
+  app.post("/api/admin/voc/import-csv", async (req, reply) => {
+    reply.header("Cache-Control", "no-store");
+    const admin = await sessionPrincipal(req.headers.cookie);
+    if (!admin) return reply.code(401).send({ error: "unauthorized" });
+    if (req.headers["x-csrf-token"] !== admin.csrf) return reply.code(403).send({ error: "invalid_csrf" });
+
+    const body = (req.body ?? {}) as {
+      csvText?: string;
+      fileName?: string;
+      isHistorical?: boolean;
+      isSample?: boolean;
+    };
+    const csvText = typeof body.csvText === "string" ? body.csvText : "";
+    if (!csvText.trim()) return reply.code(400).send({ error: "csvText is required" });
+
+    const started = performance.now();
+    const parsed = parseSocialCsv(csvText, {
+      isHistorical: Boolean(body.isHistorical),
+      isSample: Boolean(body.isSample),
+    });
+    const catalog = await loadModelCatalog(sql);
+    const sourceId = body.isSample
+      ? "sample-social-csv"
+      : body.isHistorical
+        ? "manual-historical-csv"
+        : "manual-social-csv";
+
+    const receipt = await ingestFeedbackBatch(sql, {
+      ingestMode: "manual_csv",
+      sourceId,
+      operator: admin.name,
+      fileName: body.fileName?.trim() || "upload.csv",
+      items: parsed.items,
+      catalog: catalog.length > 0 ? catalog : undefined,
+    });
+    await rebuildVocDailyMetrics(sql);
+
+    return {
+      ...receipt,
+      parsedRows: parsed.totalRows,
+      validRows: parsed.items.length,
+      invalidRows: parsed.errors.length,
+      errors: parsed.errors.slice(0, 30),
+      elapsedMs: Math.round(performance.now() - started),
+    };
   });
 }
 

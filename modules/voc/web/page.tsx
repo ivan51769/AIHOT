@@ -9,6 +9,7 @@ import { VOC_TITLE } from "../web";
 import { CategoriesShareChart, SentimentBreakdownChart, ShareOfVoiceChart } from "./charts-comparison";
 import { MentionsByCategoriesChart, MentionsReachChart, SentimentByCategoriesChart, SentimentTrendChart } from "./charts-primary";
 import { EvidenceDrawer } from "./evidence-drawer";
+import { CompetitorGapMatrix } from "./gap-matrix";
 import { VocQuestionsSection } from "./questions-view";
 import {
   formatCompactNumber,
@@ -73,6 +74,7 @@ const EMPTY_QUESTIONS: VocQuestionsResponse = {
   q2NextGen: { denominator: 0, add: [], remove: [], improve: [] },
   q3Journey: { preDenominator: 0, postDenominator: 0, prePurchaseFocus: [], postPurchasePain: [] },
   q4Recurrence: { denominator: 0, minSamples: 5, items: [] },
+  q5CompetitorGap: { competitorDenominator: 0, items: [] },
   q6BrandPillars: { denominator: 0, pillars: [] },
 };
 
@@ -470,6 +472,9 @@ export default function VocPage() {
 
       {/* 6 问业务专题洞察（Q1 / Q2 / Q3 / Q4 / Q6） */}
       <VocQuestionsSection data={questions} onDrill={openDrilldown} />
+
+      {/* Q5 竞品未满足需求差距矩阵 */}
+      <CompetitorGapMatrix data={questions.q5CompetitorGap} onDrill={openDrilldown} />
 
       <EvidenceDrawer
         open={drawerOpen}

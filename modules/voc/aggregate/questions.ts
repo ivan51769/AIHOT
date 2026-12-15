@@ -63,6 +63,25 @@ export interface Q4RecurrenceItem {
   lowSample: boolean;
 }
 
+export interface Q5GapRow {
+  topicKey: string;
+  labelZh: string;
+  gapType: "competitor_unmet_need" | "competitor_praised_edge";
+  priority: "P0" | "P1" | "P2";
+  totalCompetitorMentions: number;
+  denominator: number;
+  pct: number;
+  lowSample: boolean;
+  byCompetitor: {
+    blackview: number;
+    oukitel: number;
+    doogee: number;
+  };
+  ownPositiveCount: number;
+  ownNegativeCount: number;
+  sampleQuote: string;
+}
+
 export interface Q6PillarCard {
   pillar: "brand_image" | "after_sales" | "os_update" | "price_value" | "product_quality";
   labelZh: string;
@@ -108,6 +127,10 @@ export interface VocQuestionsResponse {
     minSamples: number;
     items: Q4RecurrenceItem[];
   };
+  q5CompetitorGap: {
+    competitorDenominator: number;
+    items: Q5GapRow[];
+  };
   q6BrandPillars: {
     denominator: number;
     pillars: Q6PillarCard[];
@@ -144,7 +167,7 @@ export async function queryVocQuestions(db: Db, q: VocQuestionsQuery): Promise<V
   const ownBrands: VocBrand[] =
     q.brand === "ulefone" || q.brand === "rugone" ? [q.brand] : ["ulefone", "rugone"];
 
-  const [[counts], q1Rows, q2Rows, q3PreRows, q3PostRows, q4Rows, q6Rows] = await Promise.all([
+  const [[counts], q1Rows, q2Rows, q3PreRows, q3PostRows, q4Rows, q5CompRows, q5OwnRows, q6Rows] = await Promise.all([
     db<{
       own_cnt: number;
       all_cnt: number;
@@ -313,6 +336,58 @@ export async function queryVocQuestions(db: Db, q: VocQuestionsQuery): Promise<V
          AND COUNT(DISTINCT r.channel_category) >= 2
          AND COUNT(DISTINCT t.feedback_id) >= ${minRecurrence}
     `,
+    // Q5a: 竞品（Blackview / Oukitel / Doogee）未满足需求与高频好评卖点
+    db<{
+      topic_key: string;
+      label_zh: string;
+      gap_type: "competitor_unmet_need" | "competitor_praised_edge";
+      bv_cnt: number;
+      ok_cnt: number;
+      dg_cnt: number;
+      total_cnt: number;
+      sample_quote: string;
+    }[]>`
+      SELECT
+        t.issue_key AS topic_key,
+        MIN(t.label_zh) AS label_zh,
+        CASE
+          WHEN bool_or(t.tag_type IN ('competitor_gap', 'next_gen')) THEN 'competitor_unmet_need'
+          ELSE 'competitor_praised_edge'
+        END AS gap_type,
+        COUNT(DISTINCT t.feedback_id) FILTER (WHERE r.brand = 'blackview')::int AS bv_cnt,
+        COUNT(DISTINCT t.feedback_id) FILTER (WHERE r.brand = 'oukitel')::int AS ok_cnt,
+        COUNT(DISTINCT t.feedback_id) FILTER (WHERE r.brand = 'doogee')::int AS dg_cnt,
+        COUNT(DISTINCT t.feedback_id)::int AS total_cnt,
+        MIN(t.evidence_quote) AS sample_quote
+      FROM voc_feedback_tags t
+      JOIN voc_feedback_raw r ON r.id = t.feedback_id
+      WHERE r.attribution_level IN ('model_exact', 'brand_only')
+        AND r.brand IN ('blackview', 'oukitel', 'doogee')
+        AND (
+          t.tag_type IN ('competitor_gap', 'next_gen')
+          OR (t.tag_type = 'aspect' AND t.polarity = 'positive')
+        )
+        AND (${q.from ?? null}::date IS NULL OR t.published_date >= ${q.from ?? null}::date)
+        AND (${q.to ?? null}::date IS NULL OR t.published_date <= ${q.to ?? null}::date)
+        AND (${q.country ?? null}::text IS NULL OR r.country_code = ${q.country ?? null}::text)
+        AND (${q.channel ?? null}::text IS NULL OR r.channel_category = ${q.channel ?? null}::text)
+      GROUP BY t.issue_key
+      ORDER BY total_cnt DESC, t.issue_key ASC
+      LIMIT 25
+    `,
+    // Q5b: 自有品牌（Ulefone / RugOne）在同一特性上的正/负口碑对照
+    db<{ issue_key: string; pos_cnt: number; neg_cnt: number }[]>`
+      SELECT
+        t.issue_key,
+        COUNT(DISTINCT t.feedback_id) FILTER (WHERE t.polarity = 'positive')::int AS pos_cnt,
+        COUNT(DISTINCT t.feedback_id) FILTER (WHERE t.polarity = 'negative')::int AS neg_cnt
+      FROM voc_feedback_tags t
+      JOIN voc_feedback_raw r ON r.id = t.feedback_id
+      WHERE r.attribution_level IN ('model_exact', 'brand_only')
+        AND r.brand IN ('ulefone', 'rugone')
+        AND t.tag_type IN ('aspect', 'next_gen')
+      GROUP BY t.issue_key
+    `,
     // Q6: 品牌/售后/系统更新/价格/质量五维评分卡（包含 brand_only 品牌级评论）
     db<{
       pillar: Q6PillarCard["pillar"];
@@ -436,6 +511,41 @@ export async function queryVocQuestions(db: Db, q: VocQuestionsQuery): Promise<V
     }))
     .sort((a, b) => b.recurrenceIndex - a.recurrenceIndex);
 
+  const compDenom = Math.max(0, allDenom - ownDenom);
+  const ownSignalMap = new Map(q5OwnRows.map((r) => [r.issue_key, r]));
+  const q5Items: Q5GapRow[] = q5CompRows
+    .map((r) => {
+      const own = ownSignalMap.get(r.topic_key);
+      const ownPos = own?.pos_cnt ?? 0;
+      const ownNeg = own?.neg_cnt ?? 0;
+      const brandSpread = (r.bv_cnt > 0 ? 1 : 0) + (r.ok_cnt > 0 ? 1 : 0) + (r.dg_cnt > 0 ? 1 : 0);
+      const priority: "P0" | "P1" | "P2" =
+        (r.total_cnt >= 5 && ownPos === 0) || (brandSpread >= 2 && ownNeg > ownPos)
+          ? "P0"
+          : r.total_cnt >= 3 || brandSpread >= 2
+            ? "P1"
+            : "P2";
+      return {
+        topicKey: r.topic_key,
+        labelZh: r.label_zh,
+        gapType: r.gap_type,
+        priority,
+        totalCompetitorMentions: r.total_cnt,
+        denominator: compDenom,
+        pct: pct(r.total_cnt, compDenom),
+        lowSample: r.total_cnt < 10 || compDenom < 10,
+        byCompetitor: {
+          blackview: r.bv_cnt,
+          oukitel: r.ok_cnt,
+          doogee: r.dg_cnt,
+        },
+        ownPositiveCount: ownPos,
+        ownNegativeCount: ownNeg,
+        sampleQuote: r.sample_quote,
+      };
+    })
+    .filter((item) => item.ownPositiveCount <= item.totalCompetitorMentions);
+
   const pillarMap = new Map(q6Rows.map((r) => [r.pillar, r]));
   const pillars: Q6PillarCard[] = ALL_PILLARS.map((pillar) => {
     const row = pillarMap.get(pillar);
@@ -490,6 +600,10 @@ export async function queryVocQuestions(db: Db, q: VocQuestionsQuery): Promise<V
       denominator: allDenom,
       minSamples: minRecurrence,
       items: q4Items,
+    },
+    q5CompetitorGap: {
+      competitorDenominator: compDenom,
+      items: q5Items,
     },
     q6BrandPillars: {
       denominator: ownDenom,
