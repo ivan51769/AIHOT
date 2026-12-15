@@ -12,6 +12,8 @@ import {
 import { queryVocQuestions } from "./aggregate/questions.ts";
 import { parseSocialCsv, SOCIAL_CSV_TEMPLATE } from "./ingest/social-csv.ts";
 import { ingestFeedbackBatch } from "./ingest/store.ts";
+import { pushVocReportToFeishu } from "./report/feishu.ts";
+import { generateVocReport, listVocReports } from "./report/generator.ts";
 
 function parseDateParam(raw: unknown): string | undefined {
   if (typeof raw !== "string") return undefined;
@@ -153,6 +155,12 @@ export function registerVocRoutes(app: FastifyInstance): void {
       .send(SOCIAL_CSV_TEMPLATE);
   });
 
+  // 只读 VoC 日/周/月报告列表
+  app.get("/api/voc/reports", async (_req, reply) => {
+    const reports = await listVocReports(sql, 12);
+    return reply.header("Cache-Control", "no-store").send({ reports });
+  });
+
   // 后台只读：最近导入批次与待核队列（仅管理员可读）
   app.get("/api/admin/voc/import-overview", async (req, reply) => {
     reply.header("Cache-Control", "no-store");
@@ -286,6 +294,33 @@ export const vocServer: ServerModule = {
       name: "voc.rebuild_daily_metrics",
       cron: "*/30 * * * *",
       run: () => rebuildVocDailyMetrics(sql),
+      missed: "skip",
+    },
+    {
+      name: "voc.daily_report",
+      cron: "0 8 * * *",
+      run: async () => {
+        const r = await generateVocReport(sql, "daily");
+        return pushVocReportToFeishu(sql, r);
+      },
+      missed: "skip",
+    },
+    {
+      name: "voc.weekly_report",
+      cron: "0 10 * * 1",
+      run: async () => {
+        const r = await generateVocReport(sql, "weekly");
+        return pushVocReportToFeishu(sql, r);
+      },
+      missed: "skip",
+    },
+    {
+      name: "voc.monthly_report",
+      cron: "30 10 1 * *",
+      run: async () => {
+        const r = await generateVocReport(sql, "monthly");
+        return pushVocReportToFeishu(sql, r);
+      },
       missed: "skip",
     },
   ],

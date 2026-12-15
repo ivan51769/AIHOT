@@ -20,6 +20,7 @@ test("voc six core tables and concurrent indexes exist after migration", async (
       "voc_feedback_tags",
       "voc_import_batches",
       "voc_model_catalog",
+      "voc_reports",
     ],
   );
 
@@ -37,6 +38,7 @@ test("voc six core tables and concurrent indexes exist after migration", async (
       "voc_feedback_tags_brand_date_type_idx",
       "voc_feedback_tags_feedback_idx",
       "voc_model_catalog_brand_model_idx",
+      "voc_reports_period_idx",
     ],
   );
 });

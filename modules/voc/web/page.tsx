@@ -11,6 +11,8 @@ import { MentionsByCategoriesChart, MentionsReachChart, SentimentByCategoriesCha
 import { EvidenceDrawer } from "./evidence-drawer";
 import { CompetitorGapMatrix } from "./gap-matrix";
 import { VocQuestionsSection } from "./questions-view";
+import { VocReportsSection } from "./reports-view";
+import type { StoredVocReport } from "../report/generator";
 import {
   formatCompactNumber,
   type DrilldownFilter,
@@ -86,6 +88,7 @@ export async function loader({ request }: { request: Request }) {
       isSample: true as const,
       overview: EMPTY_OVERVIEW,
       questions: EMPTY_QUESTIONS,
+      reports: [] as StoredVocReport[],
       apiError: null as string | null,
       sampleSummary: summarizeReviews(redditSamples),
     });
@@ -98,16 +101,25 @@ export async function loader({ request }: { request: Request }) {
   }
   const qs = query.toString();
   try {
-    const [overview, questions] = await Promise.all([
+    const [overview, questions, reportList] = await Promise.all([
       apiGet<VocOverviewResponse>(`/api/voc/overview${qs ? `?${qs}` : ""}`, { signal: request.signal }),
       apiGet<VocQuestionsResponse>(`/api/voc/questions${qs ? `?${qs}` : ""}`, { signal: request.signal }),
+      apiGet<{ reports: StoredVocReport[] }>("/api/voc/reports", { signal: request.signal }).catch(() => ({ reports: [] })),
     ]);
-    return data({ isSample: false as const, overview, questions, apiError: null as string | null, sampleSummary: null });
+    return data({
+      isSample: false as const,
+      overview,
+      questions,
+      reports: reportList.reports,
+      apiError: null as string | null,
+      sampleSummary: null,
+    });
   } catch {
     return data({
       isSample: false as const,
       overview: EMPTY_OVERVIEW,
       questions: EMPTY_QUESTIONS,
+      reports: [] as StoredVocReport[],
       apiError: "暂时无法读取 VoC 聚合接口，请稍后刷新。",
       sampleSummary: null,
     });
@@ -475,6 +487,9 @@ export default function VocPage() {
 
       {/* Q5 竞品未满足需求差距矩阵 */}
       <CompetitorGapMatrix data={questions.q5CompetitorGap} onDrill={openDrilldown} />
+
+      {/* 日/周/月自动 VoC 报告样张 */}
+      <VocReportsSection reports={loaderData.reports} />
 
       <EvidenceDrawer
         open={drawerOpen}
