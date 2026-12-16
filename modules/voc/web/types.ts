@@ -1,3 +1,4 @@
+import { bucketRangeUtc } from "../period.ts";
 import type { VocBrand } from "../catalog.ts";
 import type { VocEvidenceResponse, VocGranularity, VocOverviewResponse } from "../aggregate/query.ts";
 import type { ActionDirectionItem, ModelBreakdownChip, VocQuestionsResponse } from "../aggregate/questions.ts";
@@ -13,6 +14,7 @@ export type {
 };
 
 export interface DrilldownFilter {
+  scope?: "analyzed" | "pending";
   title: string;
   brand?: VocBrand;
   modelId?: string;
@@ -227,4 +229,31 @@ export function formatShanghaiDateTime(iso: string): string {
   } catch {
     return iso.slice(0, 10);
   }
+}
+
+export interface PendingEvidence {
+  id: string;
+  platform: string;
+  countryCode: string;
+  reason: string;
+  bodyOriginal: string;
+  sourceUrl: string;
+  publishedAt: string;
+}
+
+export function modelChipView(models: readonly ModelBreakdownChip[], expanded: boolean) {
+  const limit = 5;
+  return { visible: expanded ? models : models.slice(0, limit), more: Math.max(0, models.length - limit) };
+}
+
+export function directionTone(arrow: ActionDirectionItem["arrow"]) {
+  return ({ "↓": "reduce", "↑": "increase", "⚡": "alert", "•": "neutral" } as const)[arrow];
+}
+
+// 与证据查询共用分桶边界，显示东八区时刻，结束时刻不计入本期。
+export function shanghaiPeriod(bucket: string, granularity: VocGranularity, last = bucket) {
+  const start = bucketRangeUtc(bucket, granularity)?.start;
+  const end = bucketRangeUtc(last, granularity)?.end;
+  if (!start || !end) return "";
+  return [start, end].map(iso => formatShanghaiDateTime(iso).replace(" (UTC+8)", "")).join(" 至 ");
 }

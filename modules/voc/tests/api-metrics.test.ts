@@ -176,6 +176,8 @@ test("voc_daily_metrics aggregation and /api/voc/* endpoints serve all 7 charts 
   assert.equal(weekRes.statusCode, 200);
   const weekData = weekRes.json() as VocOverviewResponse;
   assert.equal(weekData.meta.granularity, "week");
+  assert.equal(weekData.meta.firstMetricDate, overview.mentionsAndReach[0]!.bucketDate);
+  assert.equal(weekData.meta.lastMetricDate, overview.mentionsAndReach.at(-1)!.bucketDate);
   assert.ok(weekData.mentionsAndReach.length >= 1 && weekData.mentionsAndReach.length <= 2);
 
   // 3) 证据抽屉下钻（按品牌 + 情感）
@@ -187,6 +189,17 @@ test("voc_daily_metrics aggregation and /api/voc/* endpoints serve all 7 charts 
   assert.equal(ev.items[0]!.countryCode, "UK");
   assert.equal(ev.items[0]!.titleZh, "blackview 摘要标题");
   assert.ok(ev.items[0]!.evidenceQuotes.length >= 1);
+
+  const queue = await app.inject({ method: "GET", url: "/api/voc/pending?scope=dashboard" });
+  assert.equal(queue.json().items.length, overview.meta.pendingCount);
+  const windowed = await app.inject({ method: "GET", url: "/api/voc/evidence?granularity=year&bucketDate=2026&from=2026-12-12&to=2026-12-12" });
+  assert.equal(windowed.json().total, 1);
+  assert.equal(windowed.json().items[0].brand, "blackview");
+  await sql`DELETE FROM voc_feedback_analysis WHERE feedback_id = ${rows[0]!.id}`;
+  const analyzed = await app.inject({ method: "GET", url: "/api/voc/evidence?analyzed=true" });
+  assert.equal(analyzed.json().total, 4);
+  assert.equal(analyzed.json().items.length, 4);
+  assert.equal((await app.inject({ method: "GET", url: "/api/voc/evidence" })).json().total, 5);
 
   await app.close();
 });

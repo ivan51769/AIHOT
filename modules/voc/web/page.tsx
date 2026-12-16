@@ -1,4 +1,4 @@
-﻿import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { data, Link, useLoaderData } from "react-router";
 import { apiGet } from "../../../apps/web/app/lib/api.server";
 import { stripBasePath, withBasePath } from "../../../apps/web/app/lib/base-path";
@@ -10,6 +10,7 @@ import { VOC_TITLE } from "../web";
 import { buildVocUrlSearch, parseVocUrlFilters, type VocUrlFilters } from "./url-filters";
 import { CategoriesShareChart, SentimentBreakdownChart, ShareOfVoiceChart } from "./charts-comparison";
 import { MentionsByCategoriesChart, MentionsReachChart, SentimentByCategoriesChart, SentimentTrendChart } from "./charts-primary";
+import { ChartPeriod } from "./chart-tooltip";
 import { EvidenceDrawer } from "./evidence-drawer";
 import { CompetitorGapMatrix } from "./gap-matrix";
 import { VocQuestionsSection } from "./questions-view";
@@ -17,6 +18,8 @@ import { VocReportsSection } from "./reports-view";
 import type { StoredVocReport } from "../report/generator";
 import {
   channelDisplayLabel,
+  shanghaiPeriod,
+  type PendingEvidence,
   formatCompactNumber,
   type DrilldownFilter,
   type VocEvidenceResponse,
@@ -44,6 +47,8 @@ const EMPTY_OVERVIEW: VocOverviewResponse = {
     reachTotal: null,
     reachMeasuredCount: 0,
     reachActualTotal: 0,
+    firstMetricDate: null,
+    lastMetricDate: null,
     granularity: "day",
     from: null,
     to: null,
@@ -217,6 +222,10 @@ export default function VocPage() {
     );
   }
 
+  return <Dashboard loaderData={loaderData} />;
+}
+
+function Dashboard({ loaderData }: { loaderData: ReturnType<typeof useLoaderData<typeof loader>> }) {
   const [overview, setOverview] = useState<VocOverviewResponse>(loaderData.overview);
   const [questions, setQuestions] = useState<VocQuestionsResponse>(loaderData.questions);
   const [granularity, setGranularity] = useState<VocGranularity>(loaderData.initialFilters.granularity);
@@ -232,6 +241,11 @@ export default function VocPage() {
   const [drawerError, setDrawerError] = useState<string | null>(null);
   const [drawerData, setDrawerData] = useState<VocEvidenceResponse | null>(null);
 
+  const [pending, setPending] = useState<PendingEvidence[]>([]);
+  const overviewRequest = useRef(0);
+  const drawerRequest = useRef(0);
+  const [syncError, setSyncError] = useState(false);
+
   const fetchOverview = useCallback(
     async (next: {
       granularity?: VocGranularity;
@@ -240,6 +254,7 @@ export default function VocPage() {
       country?: string;
       channel?: string;
     }) => {
+      const request = ++overviewRequest.current;
       const g = next.granularity ?? granularity;
       const b = next.brand ?? brandFilter;
       const m = next.modelId ?? modelFilter;
@@ -264,9 +279,17 @@ export default function VocPage() {
         window.history.replaceState(null, "", nextUrl);
       }
 
+      setSyncError(false);
       setLoadingOverview(true);
       try {
         const qParams = new URLSearchParams();
+        for (const key of ["from", "to"]) {
+          const date = new URLSearchParams(location.search).get(key);
+          if (date) {
+            params.set(key, date);
+            qParams.set(key, date);
+          }
+        }
         if (b) qParams.set("brand", b);
         if (m) qParams.set("modelId", m);
         if (co) qParams.set("country", co);
@@ -275,10 +298,15 @@ export default function VocPage() {
           fetch(withBasePath(`/api/voc/overview?${params.toString()}`), { headers: { accept: "application/json" } }),
           fetch(withBasePath(`/api/voc/questions?${qParams.toString()}`), { headers: { accept: "application/json" } }),
         ]);
-        if (ovRes.ok) setOverview((await ovRes.json()) as VocOverviewResponse);
-        if (qRes.ok) setQuestions((await qRes.json()) as VocQuestionsResponse);
+        if (!ovRes.ok || !qRes.ok) throw new Error("筛选请求失败");
+        const [overview, questions] = await Promise.all([ovRes.json(), qRes.json()]);
+        if (request !== overviewRequest.current) return;
+        setOverview(overview);
+        setQuestions(questions);
+      } catch {
+        if (request === overviewRequest.current) setSyncError(true);
       } finally {
-        setLoadingOverview(false);
+        if (request === overviewRequest.current) setLoadingOverview(false);
       }
     },
     [granularity, brandFilter, modelFilter, countryFilter, channelFilter],
@@ -286,6 +314,8 @@ export default function VocPage() {
 
   const openDrilldown = useCallback(
     async (filter: DrilldownFilter) => {
+      const request = ++drawerRequest.current;
+      setPending([]);
       setDrawerFilter(filter);
       setDrawerOpen(true);
       setDrawerLoading(true);
@@ -298,6 +328,9 @@ export default function VocPage() {
       const country = filter.country ?? (countryFilter || undefined);
       const channel = filter.channel ?? (channelFilter || undefined);
 
+      if (filter.scope === "analyzed") params.set("analyzed", "true");
+      if (overview.meta.from) params.set("from", overview.meta.from);
+      if (overview.meta.to) params.set("to", overview.meta.to);
       if (brand) params.set("brand", brand);
       if (modelId) params.set("modelId", modelId);
       if (country) params.set("country", country);
@@ -313,17 +346,20 @@ export default function VocPage() {
       }
 
       try {
-        const res = await fetch(withBasePath(`/api/voc/evidence?${params.toString()}`), { headers: { accept: "application/json" } });
+        const path = filter.scope === "pending" ? "/api/voc/pending?scope=dashboard" : `/api/voc/evidence?${params}`;
+        const res = await fetch(withBasePath(path), { headers: { accept: "application/json" } });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const json = (await res.json()) as VocEvidenceResponse;
-        setDrawerData(json);
+        const json = await res.json();
+        if (request !== drawerRequest.current) return;
+        if (filter.scope === "pending") setPending(json.items);
+        else setDrawerData(json);
       } catch (err) {
-        setDrawerError(`拉取原评证据失败：${(err as Error).message}`);
+        if (request === drawerRequest.current) setDrawerError(`拉取原评证据失败：${(err as Error).message}`);
       } finally {
-        setDrawerLoading(false);
+        if (request === drawerRequest.current) setDrawerLoading(false);
       }
     },
-    [brandFilter, modelFilter, countryFilter, channelFilter, granularity],
+    [brandFilter, modelFilter, countryFilter, channelFilter, granularity, overview.meta.from, overview.meta.to],
   );
 
   const visibleModels = useMemo(
@@ -348,28 +384,75 @@ export default function VocPage() {
   );
   const hasActiveFilters = Boolean(brandFilter || modelFilter || countryFilter || channelFilter || granularity !== "day");
 
-  const scrollToSection = useCallback((id: string) => {
-    if (typeof document === "undefined") return;
-    const el = document.getElementById(id);
-    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+  const [active, setActive] = useState("voc-charts");
+  const bar = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const root = document.documentElement;
+    const previous = root.dataset.surface;
+    function syncSurface() {
+      try {
+        const mode = localStorage.getItem("hub_surface_mode");
+        root.dataset.surface = mode === "solid" || mode === "glass-crystal" ? mode : "glass-balanced";
+      } catch {
+        // 禁用存储时保留页面原有质感。
+      }
+    }
+    syncSurface();
+    window.addEventListener("storage", syncSurface);
+    return () => {
+      window.removeEventListener("storage", syncSurface);
+      if (previous) root.dataset.surface = previous;
+      else delete root.dataset.surface;
+    };
   }, []);
+  useEffect(() => {
+    const toolbar = bar.current!;
+    const sections = QUICK_ANCHORS.map(({ id }) => document.getElementById(id)!);
+    function update() {
+      const line = toolbar.getBoundingClientRect().bottom + 68;
+      const current = sections.filter(section => section.getBoundingClientRect().top <= line).at(-1);
+      const atEnd = window.scrollY + innerHeight >= document.documentElement.scrollHeight - 2;
+      setActive(atEnd ? "voc-q6" : current?.id ?? "voc-charts");
+    }
+    const resize = new ResizeObserver(() => {
+      toolbar.parentElement!.style.setProperty("--voc-offset", `${toolbar.offsetHeight + 20}px`);
+      update();
+    });
+    resize.observe(toolbar);
+    resize.observe(toolbar.parentElement!);
+    window.addEventListener("scroll", update, { passive: true });
+    return () => {
+      resize.disconnect();
+      window.removeEventListener("scroll", update);
+    };
+  }, []);
+  function scrollToSection(id: string) {
+    const behavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
+    document.getElementById(id)?.scrollIntoView({ behavior, block: "start" });
+  }
+
+  const period = m.firstMetricDate && m.lastMetricDate
+    ? shanghaiPeriod(m.firstMetricDate, "day", m.lastMetricDate)
+    : "";
+  const community = overview.filters.channels.includes("海外社区/论坛");
 
   return (
-    <div className="voc-lg-canvas space-y-4 pb-8" data-voc-dashboard>
+    <div className="voc-lg-canvas space-y-3 pb-8" data-voc-dashboard>
       <PhoneBar back={{ to: "/more", label: "我的" }} title={VOC_TITLE} />
 
-      <header className="voc-lg-card flex flex-wrap items-center justify-between gap-3 p-4">
-        <div className="min-w-0">
-          <h1 data-page-title className="text-ui-heading-plus font-semibold leading-tight text-ink">
-            全球用户声音监测 <span className="font-normal text-ink-3">(VoC)</span>
-          </h1>
-          <p className="mt-1 text-ui-caption text-ink-3">
-            覆盖 Ulefone · RugOne · Blackview · Oukitel · Doogee 五品牌；品牌自有官方动态不计入用户声音统计{m.officialNewsCount > 0 ? `（已隔离 ${m.officialNewsCount} 条品牌官方动态）` : ""}；6 问与差距矩阵仅统计用户原声 (UGC)；社区论坛 (Reddit)：{m.redditConnected ? "已接入" : "未接入"} · 视频平台 (YouTube)：{m.youtubeConnected ? "已接入" : "未接入"}。
-          </p>
+      <header className="voc-hero">
+        <div>
+          <h1 data-page-title>全球用户声音监测 <span>(VoC)</span></h1>
+          <p>Ulefone · RugOne · Blackview · Oukitel · Doogee</p>
+          <Link to="/voc?sample=reddit">查看社区 (Reddit) 归属验收样本 ↗</Link>
         </div>
-        <Link to="/voc?sample=reddit" className="voc-lg-chip whitespace-nowrap !px-3 !py-1.5 !text-ui-label font-medium text-accent-ink">
-          查看社区 (Reddit) 归属验收样本 →
-        </Link>
+        <div className="voc-sources" aria-label="数据来源与统计口径">
+          <span data-connected={m.youtubeConnected}>视频平台 (YouTube) · {m.youtubeConnected ? "已接入" : "待接入"}</span>
+          <span data-connected={community}>海外社区 · {community ? "已接入" : "暂无数据"}</span>
+          <span data-connected={m.redditConnected}>社区论坛 (Reddit) · {m.redditConnected ? "已接入" : "待接入"}</span>
+          <span>已隔离官方动态 {m.officialNewsCount} 条</span>
+          <p>六问与差距矩阵仅统计用户原声 (UGC)</p>
+        </div>
       </header>
 
       {loaderData.apiError && (
@@ -403,32 +486,27 @@ export default function VocPage() {
         </div>
       )}
 
-      {/* 顶部样本量与 Reach 透明汇总折射玻璃 KPI 卡 */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="voc-lg-kpi p-3.5">
-          <p className="text-ui-caption text-ink-2">已确认声量 <span className="text-ink-4">(Mentions)</span></p>
-          <p className="mt-1 text-ui-heading font-semibold tabular-nums text-ink">{m.totalMentions}</p>
-          <p className="mt-0.5 text-ui-caption-sm tabular-nums text-ink-4">独立声音 n = {m.uniqueVoices}</p>
+      <div className="voc-kpis grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <button className="voc-lg-kpi" onClick={() => openDrilldown({ title: "已确认声量" })}>
+          <span>已确认声量 <small>(Mentions)</small></span>
+          <strong>{m.totalMentions}</strong>
+          <small>独立声音 {m.uniqueVoices}</small>
+        </button>
+        <div className="voc-lg-kpi" title={m.reachTotal?.toLocaleString("zh-CN")}>
+          <span>总触达 <small>(Reach)</small></span>
+          <strong>{formatCompactNumber(m.reachTotal)}</strong>
+          <small>{m.reachMeasuredCount ? `有口径样本 ${m.reachMeasuredCount}/${m.totalMentions}` : "暂无可验证触达口径"}</small>
         </div>
-        <div className="voc-lg-kpi p-3.5">
-          <p className="text-ui-caption text-ink-2">总触达 <span className="text-ink-4">(Reach)</span></p>
-          <p className="mt-1 text-ui-heading font-semibold tabular-nums text-ink">
-            {m.reachTotal !== null ? formatCompactNumber(m.reachTotal) : "不可得"}
-          </p>
-          <p className="mt-0.5 text-ui-caption-sm tabular-nums text-ink-4">
-            {m.reachMeasuredCount > 0 ? `有口径样本 ${m.reachMeasuredCount}/${m.totalMentions}` : "当前渠道无可验证触达口径"}
-          </p>
-        </div>
-        <div className="voc-lg-kpi p-3.5">
-          <p className="text-ui-caption text-ink-2">已完成 6 问抽取</p>
-          <p className="mt-1 text-ui-heading font-semibold tabular-nums text-ink">{m.analyzedCount}</p>
-          <p className="mt-0.5 text-ui-caption-sm text-ink-4">原文证据子串强校验</p>
-        </div>
-        <div className="voc-lg-kpi p-3.5">
-          <p className="text-ui-caption text-ink-2">待核拦截队列 <span className="text-ink-4">(Pending)</span></p>
-          <p className="mt-1 text-ui-heading font-semibold tabular-nums text-ink">{m.pendingCount}</p>
-          <p className="mt-0.5 text-ui-caption-sm text-ink-4">混评/多候选/缺型号不入榜</p>
-        </div>
+        <button className="voc-lg-kpi" onClick={() => openDrilldown({ title: "已完成 6 问抽取", scope: "analyzed" })}>
+          <span>已完成 6 问抽取</span>
+          <strong>{m.analyzedCount} {m.totalMentions > 0 && <em>{(100 * m.analyzedCount / m.totalMentions).toFixed(1)}%</em>}</strong>
+          <small>原文证据子串强校验</small>
+        </button>
+        <button className="voc-lg-kpi" onClick={() => openDrilldown({ title: "待核拦截队列 · 全部渠道", scope: "pending" })}>
+          <span>待核拦截队列 <small>(Pending)</small></span>
+          <strong>{m.pendingCount} <em>未入榜</em></strong>
+          <small>混评 / 多候选 / 缺型号</small>
+        </button>
       </div>
 
       {m.lowSample && (
@@ -438,72 +516,84 @@ export default function VocPage() {
       )}
 
       {/* L1 吸顶液态玻璃筛选条 + Q1–Q6 快捷锚点 + 激活筛选芯片 */}
-      <div className="voc-lg-filterbar space-y-2.5 p-3" data-voc-filterbar>
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            aria-label="筛选品牌"
-            value={brandFilter}
-            onChange={(e) => {
-              const val = e.target.value;
-              setBrandFilter(val);
-              setModelFilter("");
-              void fetchOverview({ brand: val, modelId: "" });
-            }}
-            className={selectStyle}
-          >
-            <option value="">全部五品牌</option>
-            {overview.filters.brands.map((b) => (
-              <option key={b.key} value={b.key}>{b.label}</option>
-            ))}
-          </select>
+      <div ref={bar} className="voc-lg-filterbar" data-voc-filterbar aria-busy={loadingOverview}>
+        <div className="voc-filter-row">
+          <label className="voc-select-wrap">
+            <span>品牌 ﹀</span>
+            <select
+              aria-label="筛选品牌"
+              value={brandFilter}
+              onChange={(e) => {
+                const val = e.target.value;
+                setBrandFilter(val);
+                setModelFilter("");
+                void fetchOverview({ brand: val, modelId: "" });
+              }}
+              className={selectStyle}
+            >
+              <option value="">全部五品牌</option>
+              {overview.filters.brands.map((b) => (
+                <option key={b.key} value={b.key}>{b.label}</option>
+              ))}
+            </select>
+          </label>
 
-          <select
-            aria-label="筛选机型"
-            value={modelFilter}
-            onChange={(e) => {
-              const val = e.target.value;
-              setModelFilter(val);
-              void fetchOverview({ modelId: val });
-            }}
-            className={selectStyle}
-          >
-            <option value="">全部机型（{visibleModels.length}）</option>
-            {visibleModels.map((mod) => (
-              <option key={mod.id} value={mod.id}>{mod.modelName}</option>
-            ))}
-          </select>
+          <label className="voc-select-wrap">
+            <span>机型 ﹀</span>
+            <select
+              aria-label="筛选机型"
+              value={modelFilter}
+              onChange={(e) => {
+                const val = e.target.value;
+                setModelFilter(val);
+                void fetchOverview({ modelId: val });
+              }}
+              className={selectStyle}
+            >
+              <option value="">全部机型（{visibleModels.length}）</option>
+              {visibleModels.map((mod) => (
+                <option key={mod.id} value={mod.id}>{mod.modelName}</option>
+              ))}
+            </select>
+          </label>
 
-          <select
-            aria-label="筛选国家"
-            value={countryFilter}
-            onChange={(e) => {
-              const val = e.target.value;
-              setCountryFilter(val);
-              void fetchOverview({ country: val });
-            }}
-            className={selectStyle}
-          >
-            <option value="">全部国家</option>
-            {overview.filters.countries.map((c) => (
-              <option key={c} value={c}>{c}</option>
-            ))}
-          </select>
+          <label className="voc-select-wrap">
+            <span>国家 ﹀</span>
+            <select
+              aria-label="筛选国家"
+              value={countryFilter}
+              onChange={(e) => {
+                const val = e.target.value;
+                setCountryFilter(val);
+                void fetchOverview({ country: val });
+              }}
+              className={selectStyle}
+            >
+              <option value="">全部国家</option>
+              {overview.filters.countries.map((c) => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
+          </label>
 
-          <select
-            aria-label="筛选渠道"
-            value={channelFilter}
-            onChange={(e) => {
-              const val = e.target.value;
-              setChannelFilter(val);
-              void fetchOverview({ channel: val });
-            }}
-            className={selectStyle}
-          >
-            <option value="">全部渠道</option>
-            {overview.filters.channels.map((c) => (
-              <option key={c} value={c}>{channelDisplayLabel(c)}</option>
-            ))}
-          </select>
+          <label className="voc-select-wrap">
+            <span>渠道 ﹀</span>
+            <select
+              aria-label="筛选渠道"
+              value={channelFilter}
+              onChange={(e) => {
+                const val = e.target.value;
+                setChannelFilter(val);
+                void fetchOverview({ channel: val });
+              }}
+              className={selectStyle}
+            >
+              <option value="">全部渠道</option>
+              {overview.filters.channels.map((c) => (
+                <option key={c} value={c}>{channelDisplayLabel(c)}</option>
+              ))}
+            </select>
+          </label>
 
           {hasActiveFilters && (
             <button
@@ -522,132 +612,133 @@ export default function VocPage() {
             </button>
           )}
 
+          {/* 当前激活筛选芯片条 */}
+          {hasActiveFilters && (
+            <div className="flex items-center gap-1.5 text-ui-micro-8" data-voc-active-filters>
+              {granularity !== "day" && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGranularity("day");
+                    void fetchOverview({ granularity: "day" });
+                  }}
+                  className="voc-lg-chip !border-accent/40 !bg-accent-soft !text-accent-ink"
+                >
+                  粒度：{GRANULARITY_ZH[granularity]} ×
+                </button>
+              )}
+              {brandFilter && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBrandFilter("");
+                    setModelFilter("");
+                    void fetchOverview({ brand: "", modelId: "" });
+                  }}
+                  className="voc-lg-chip !border-accent/40 !bg-accent-soft !text-accent-ink"
+                >
+                  品牌：{activeBrandLabel} ×
+                </button>
+              )}
+              {modelFilter && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setModelFilter("");
+                    void fetchOverview({ modelId: "" });
+                  }}
+                  className="voc-lg-chip !border-accent/40 !bg-accent-soft !text-accent-ink"
+                >
+                  机型：{activeModelLabel} ×
+                </button>
+              )}
+              {countryFilter && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCountryFilter("");
+                    void fetchOverview({ country: "" });
+                  }}
+                  className="voc-lg-chip !border-accent/40 !bg-accent-soft !text-accent-ink"
+                >
+                  国家：{countryFilter} ×
+                </button>
+              )}
+              {channelFilter && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setChannelFilter("");
+                    void fetchOverview({ channel: "" });
+                  }}
+                  className="voc-lg-chip !border-accent/40 !bg-accent-soft !text-accent-ink"
+                >
+                  渠道：{channelDisplayLabel(channelFilter)} ×
+                </button>
+              )}
+            </div>
+          )}
+          {syncError && <a role="alert" href={location.href}>同步失败，点此刷新</a>}
           {loadingOverview && <span className="ml-auto text-ui-caption text-accent-ink">同步数据中...</span>}
         </div>
 
         {/* 快捷锚点导航 */}
-        <nav aria-label="VoC 分区快捷导航" className="flex flex-wrap items-center gap-1.5 border-t border-line-soft pt-2">
-          <span className="text-ui-micro-8 text-ink-4">快速定位：</span>
+        <nav aria-label="VoC 分区快捷导航" className="voc-nav">
           {QUICK_ANCHORS.map((a) => (
             <button
               key={a.id}
               type="button"
               onClick={() => scrollToSection(a.id)}
-              className="voc-lg-chip"
+              aria-current={active === a.id ? "location" : undefined}
+              aria-label={a.label}
             >
-              {a.label}
+              {a.id === "voc-charts" ? "7 图概览" : <>{a.label.split(" ")[0]}<span> {a.label.split(" ")[1]}</span></>}
             </button>
           ))}
         </nav>
 
-        {/* 当前激活筛选芯片条 */}
-        {hasActiveFilters && (
-          <div className="flex flex-wrap items-center gap-1.5 text-ui-micro-8" data-voc-active-filters>
-            <span className="text-ink-4">当前筛选：</span>
-            {granularity !== "day" && (
-              <button
-                type="button"
-                onClick={() => {
-                  setGranularity("day");
-                  void fetchOverview({ granularity: "day" });
-                }}
-                className="voc-lg-chip !border-accent/40 !bg-accent-soft !text-accent-ink"
-              >
-                粒度：{GRANULARITY_ZH[granularity]} ×
-              </button>
-            )}
-            {brandFilter && (
-              <button
-                type="button"
-                onClick={() => {
-                  setBrandFilter("");
-                  setModelFilter("");
-                  void fetchOverview({ brand: "", modelId: "" });
-                }}
-                className="voc-lg-chip !border-accent/40 !bg-accent-soft !text-accent-ink"
-              >
-                品牌：{activeBrandLabel} ×
-              </button>
-            )}
-            {modelFilter && (
-              <button
-                type="button"
-                onClick={() => {
-                  setModelFilter("");
-                  void fetchOverview({ modelId: "" });
-                }}
-                className="voc-lg-chip !border-accent/40 !bg-accent-soft !text-accent-ink"
-              >
-                机型：{activeModelLabel} ×
-              </button>
-            )}
-            {countryFilter && (
-              <button
-                type="button"
-                onClick={() => {
-                  setCountryFilter("");
-                  void fetchOverview({ country: "" });
-                }}
-                className="voc-lg-chip !border-accent/40 !bg-accent-soft !text-accent-ink"
-              >
-                国家：{countryFilter} ×
-              </button>
-            )}
-            {channelFilter && (
-              <button
-                type="button"
-                onClick={() => {
-                  setChannelFilter("");
-                  void fetchOverview({ channel: "" });
-                }}
-                className="voc-lg-chip !border-accent/40 !bg-accent-soft !text-accent-ink"
-              >
-                渠道：{channelDisplayLabel(channelFilter)} ×
-              </button>
-            )}
-          </div>
-        )}
       </div>
 
       {/* 7 张核心交互图表 */}
-      <div id="voc-charts" className="scroll-mt-24 grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <MentionsReachChart
-          data={overview.mentionsAndReach}
-          granularity={granularity}
-          onGranularityChange={(g) => {
-            setGranularity(g);
-            void fetchOverview({ granularity: g });
-          }}
-          onDrill={openDrilldown}
-        />
-        <MentionsByCategoriesChart data={overview.mentionsByCategories} onDrill={openDrilldown} />
-      </div>
+      <ChartPeriod.Provider value={period}>
+        <div id="voc-charts" className="scroll-mt-24 grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <MentionsReachChart
+            data={overview.mentionsAndReach}
+            granularity={granularity}
+            onGranularityChange={(g) => {
+              setGranularity(g);
+              void fetchOverview({ granularity: g });
+            }}
+            onDrill={openDrilldown}
+          />
+          <MentionsByCategoriesChart data={overview.mentionsByCategories} onDrill={openDrilldown} />
+        </div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <SentimentTrendChart
-          data={overview.sentimentTrend}
-          granularity={granularity}
-          onGranularityChange={(g) => {
-            setGranularity(g);
-            void fetchOverview({ granularity: g });
-          }}
-          onDrill={openDrilldown}
-        />
-        <SentimentByCategoriesChart data={overview.sentimentByCategories} onDrill={openDrilldown} />
-      </div>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <SentimentTrendChart
+            data={overview.sentimentTrend}
+            granularity={granularity}
+            onGranularityChange={(g) => {
+              setGranularity(g);
+              void fetchOverview({ granularity: g });
+            }}
+            onDrill={openDrilldown}
+          />
+          <SentimentByCategoriesChart data={overview.sentimentByCategories} onDrill={openDrilldown} />
+        </div>
 
-      <ShareOfVoiceChart data={overview.shareOfVoice} onDrill={openDrilldown} />
+        <ShareOfVoiceChart data={overview.shareOfVoice} onDrill={openDrilldown} />
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <SentimentBreakdownChart data={overview.sentimentBreakdown} onDrill={openDrilldown} />
-        <CategoriesShareChart data={overview.categoriesShare} allChannels={allChannels} onDrill={openDrilldown} />
-      </div>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <SentimentBreakdownChart data={overview.sentimentBreakdown} onDrill={openDrilldown} />
+          <CategoriesShareChart data={overview.categoriesShare} allChannels={allChannels} onDrill={openDrilldown} />
+        </div>
 
-      {/* 6 问业务专题洞察（Q1 / Q2 / Q3 / Q4 / Q6） */}
-      <VocQuestionsSection data={questions} onDrill={openDrilldown} />
+      </ChartPeriod.Provider>
 
-      {/* Q5 竞品未满足需求差距矩阵 */}
-      <CompetitorGapMatrix data={questions.q5CompetitorGap} onDrill={openDrilldown} />
+      <VocQuestionsSection data={questions} onDrill={openDrilldown}>
+        <CompetitorGapMatrix data={questions.q5CompetitorGap} onDrill={openDrilldown} />
+      </VocQuestionsSection>
 
       {/* 日/周/月自动 VoC 报告样张 */}
       <VocReportsSection reports={loaderData.reports} />
@@ -658,6 +749,7 @@ export default function VocPage() {
         loading={drawerLoading}
         error={drawerError}
         data={drawerData}
+        pending={pending}
         onClose={() => setDrawerOpen(false)}
       />
     </div>

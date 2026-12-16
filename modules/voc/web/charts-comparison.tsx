@@ -1,3 +1,4 @@
+import { ChartTooltip, useChartHover } from "./chart-tooltip";
 import { useState } from "react";
 import { BRAND_COLOR_VAR, channelColor, channelDisplayLabel, formatCompactNumber, type DrilldownFilter, type VocBrand, type VocOverviewResponse } from "./types";
 
@@ -28,7 +29,8 @@ function SovDonut({
   items: Array<{ brand: VocBrand; label: string; value: number; measured: boolean }>;
   onDrill: (brand: VocBrand, label: string) => void;
 }) {
-  const [hoverBrand, setHoverBrand] = useState<VocBrand | null>(null);
+  const { hover, bind } = useChartHover<VocBrand>();
+  const hoverBrand = hover?.value ?? null;
   const validItems = items.filter((i) => i.measured && i.value > 0);
   const total = validItems.reduce((s, i) => s + i.value, 0);
   const r = 52;
@@ -36,10 +38,10 @@ function SovDonut({
   const C = 2 * Math.PI * r;
   let acc = 0;
 
-  const hoveredItem = hoverBrand ? validItems.find((i) => i.brand === hoverBrand) ?? null : null;
+  const hoveredItem = hoverBrand ? items.find((i) => i.brand === hoverBrand) ?? null : null;
 
   return (
-    <div className="voc-lg-subpanel p-3" onMouseLeave={() => setHoverBrand(null)}>
+    <div className="voc-lg-subpanel p-3">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-ui-label font-semibold text-ink">
           {title}{" "}
@@ -63,6 +65,14 @@ function SovDonut({
         </div>
       </div>
 
+      {hover && hoveredItem && (
+        <ChartTooltip anchor={hover}>
+          <strong>{hoveredItem.label} · {title}</strong>
+          <p>{sovScopeZh(scope)} · {hoveredItem.measured && total
+            ? `${hoveredItem.value.toLocaleString("zh-CN")} / ${total.toLocaleString("zh-CN")} (${(100 * hoveredItem.value / total).toFixed(1)}%)`
+            : "不可得"}</p>
+        </ChartTooltip>
+      )}
       {total === 0 ? (
         <p className="py-8 text-center text-ui-caption text-ink-3">
           {mode === "reach" ? "触达 (Reach) 不可得（所选品牌/渠道无实测或透明互动数据）" : "暂无声量样本"}
@@ -92,19 +102,18 @@ function SovDonut({
                   opacity={hoverBrand === null || isHover ? 1 : 0.42}
                   className="cursor-pointer"
                   style={{ transition: "stroke-width 180ms ease, opacity 180ms ease" }}
-                  onMouseEnter={() => setHoverBrand(d.brand)}
+                  {...bind(d.brand)}
+                  data-highlighted={isHover}
                   onClick={() => onDrill(d.brand, d.label)}
-                >
-                  <title>{`${d.label}: ${formatCompactNumber(d.value)} (${((d.value / total) * 100).toFixed(1)}%)`}</title>
-                </circle>
+                 />
               );
             })}
             <text x="75" y="72" textAnchor="middle" className="text-ui-body-sm font-bold tabular-nums" fill="var(--ink)">
-              {hoveredItem ? formatCompactNumber(hoveredItem.value) : formatCompactNumber(total)}
+              {hoveredItem ? (hoveredItem.measured ? formatCompactNumber(hoveredItem.value) : "不可得") : formatCompactNumber(total)}
             </text>
             <text x="75" y="88" textAnchor="middle" className="text-ui-micro-7 tabular-nums" fill="var(--ink-3)">
               {hoveredItem
-                ? `${hoveredItem.label} · ${((hoveredItem.value / total) * 100).toFixed(1)}%`
+                ? hoveredItem.measured ? `${((hoveredItem.value / total) * 100).toFixed(1)}%` : hoveredItem.label
                 : mode === "reach"
                   ? "触达 (Reach)"
                   : "声量 (Mentions)"}
@@ -119,7 +128,8 @@ function SovDonut({
                 <li key={d.brand}>
                   <button
                     type="button"
-                    onMouseEnter={() => setHoverBrand(d.brand)}
+                    {...bind(d.brand)}
+                    data-highlighted={isHover}
                     onClick={() => onDrill(d.brand, d.label)}
                     className={
                       "flex w-full items-center justify-between gap-2 rounded-control px-2 py-1 text-left transition-colors " +
@@ -249,10 +259,10 @@ export function SentimentBreakdownChart({
   onDrill: (f: DrilldownFilter) => void;
 }) {
   const [excludeNeutral, setExcludeNeutral] = useState(false);
-  const [hoverInfo, setHoverInfo] = useState<string | null>(null);
+  const { hover, bind } = useChartHover<string>();
 
   return (
-    <section data-voc-chart="sentiment-breakdown" className="voc-lg-card flex flex-col p-4" onMouseLeave={() => setHoverInfo(null)}>
+    <section data-voc-chart="sentiment-breakdown" className="voc-lg-card flex flex-col p-4">
       <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 className="text-ui-body font-semibold text-ink">
@@ -271,19 +281,15 @@ export function SentimentBreakdownChart({
         </label>
       </div>
 
-      {hoverInfo && (
-        <div className="mb-2">
-          <span className="voc-lg-tooltip inline-block px-2.5 py-1 text-ui-caption-sm tabular-nums text-ink">{hoverInfo}</span>
-        </div>
-      )}
+      {hover && <ChartTooltip anchor={hover}>{hover.value}</ChartTooltip>}
 
       <div className="space-y-3">
         {data.map((row) => {
           const denom = excludeNeutral ? row.positive + row.negative + row.mixed : row.total;
-          const posPct = denom > 0 ? Math.round((row.positive / denom) * 100) : 0;
-          const neuPct = !excludeNeutral && denom > 0 ? Math.round((row.neutral / denom) * 100) : 0;
-          const mixPct = denom > 0 ? Math.round((row.mixed / denom) * 100) : 0;
-          const negPct = denom > 0 ? Math.max(0, 100 - posPct - neuPct - mixPct) : 0;
+          const posPct = denom > 0 ? Number(((row.positive / denom) * 100).toFixed(1)) : 0;
+          const neuPct = !excludeNeutral && denom > 0 ? Number(((row.neutral / denom) * 100).toFixed(1)) : 0;
+          const mixPct = denom > 0 ? Number(((row.mixed / denom) * 100).toFixed(1)) : 0;
+          const negPct = denom > 0 ? Number(((row.negative / denom) * 100).toFixed(1)) : 0;
 
           const segs: Array<{ key: "positive" | "neutral" | "mixed" | "negative"; label: string; count: number; pct: number; color: string }> = [
             { key: "positive", label: "正面 (Positive)", count: row.positive, pct: posPct, color: "var(--voc-pos)" },
@@ -311,10 +317,10 @@ export function SentimentBreakdownChart({
                       <button
                         key={s.key}
                         type="button"
-                        title={`${row.label} · ${s.label}: ${s.count}/${denom} (${s.pct}%)`}
+                        aria-label={`${row.label} · ${s.label}: ${s.count}/${denom} (${s.pct}%)`}
                         style={{ width: `${(s.count / denom) * 100}%`, backgroundColor: s.color }}
                         className="h-full transition-opacity hover:opacity-85"
-                        onMouseEnter={() => setHoverInfo(`${row.label} · ${s.label}：${s.count}/${denom} (${s.pct}%)`)}
+                        {...bind(`${row.label} · ${s.label}：${s.count}/${denom} (${s.pct}%)`)}
                         onClick={() =>
                           onDrill({
                             title: `${row.label} · ${s.label}原评`,
@@ -353,11 +359,11 @@ export function CategoriesShareChart({
   allChannels: readonly string[];
   onDrill: (f: DrilldownFilter) => void;
 }) {
-  const [hoverInfo, setHoverInfo] = useState<string | null>(null);
+  const { hover, bind } = useChartHover<string>();
   const colorIdx = new Map<string, number>(allChannels.map((c, i) => [c, i]));
 
   return (
-    <section data-voc-chart="categories-share" className="voc-lg-card flex flex-col p-4" onMouseLeave={() => setHoverInfo(null)}>
+    <section data-voc-chart="categories-share" className="voc-lg-card flex flex-col p-4">
       <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 className="text-ui-body font-semibold text-ink">
@@ -365,7 +371,7 @@ export function CategoriesShareChart({
           </h2>
           <p className="mt-0.5 text-ui-caption text-ink-3">五品牌分渠道 100% 构成（悬浮看占比，点击渠道段下钻原评）</p>
         </div>
-        {hoverInfo && <span className="voc-lg-tooltip px-2.5 py-1 text-ui-caption-sm tabular-nums text-ink">{hoverInfo}</span>}
+        {hover && <ChartTooltip anchor={hover}>{hover.value}</ChartTooltip>}
       </div>
 
       <div className="space-y-3">
@@ -379,19 +385,19 @@ export function CategoriesShareChart({
               {row.total === 0 ? (
                 <span className="px-2 text-ui-caption-sm leading-5 text-ink-4">暂无样本</span>
               ) : (
-                row.channels.map((ch) => {
+                row.channels.filter(ch => ch.mentions > 0).map((ch) => {
                   const chLabel = channelDisplayLabel(ch.channel);
                   return (
                     <button
                       key={ch.channel}
                       type="button"
-                      title={`${row.label} · ${chLabel}: ${ch.mentions}/${row.total} (${ch.sharePct}%)`}
+                      aria-label={`${row.label} · ${chLabel}: ${ch.mentions}/${row.total} (${ch.sharePct}%)`}
                       style={{
                         width: `${(ch.mentions / row.total) * 100}%`,
                         backgroundColor: channelColor(colorIdx.get(ch.channel) ?? 0),
                       }}
                       className="h-full transition-opacity hover:opacity-85"
-                      onMouseEnter={() => setHoverInfo(`${row.label} · ${chLabel}：${ch.mentions}/${row.total} (${ch.sharePct}%)`)}
+                      {...bind(`${row.label} · ${chLabel}：${ch.mentions}/${row.total} (${ch.sharePct}%)`)}
                       onClick={() =>
                         onDrill({
                           title: `${row.label} · ${chLabel}`,

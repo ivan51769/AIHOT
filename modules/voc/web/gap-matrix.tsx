@@ -44,7 +44,7 @@ export function CompetitorGapMatrix({
         <div>
           <h2 className="text-ui-body font-semibold text-ink">Q5. 竞品未满足需求与卖点差距矩阵（Blackview / Oukitel / Doogee）</h2>
           <p className="mt-0.5 text-ui-caption text-ink-3 tabular-nums">
-            竞品已抽取分母 n = {data.competitorDenominator}（显式标出具体机型胶囊与调整方向，点击直接下钻竞品原评）
+            竞品已抽取分母 n = {data.competitorDenominator}，选择机型或品牌计数查看竞品原评
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -73,7 +73,7 @@ export function CompetitorGapMatrix({
       {filtered.length === 0 ? (
         <p className="py-6 text-center text-ui-body-sm text-ink-3">当前筛选条件下暂无竞品差距条目。</p>
       ) : (
-        <div className="voc-lg-subpanel overflow-x-auto">
+        <div className="voc-lg-subpanel voc-matrix">
           <table className="w-full text-left text-ui-caption">
             <thead className="voc-lg-table-head">
               <tr className="text-ink-3">
@@ -91,13 +91,7 @@ export function CompetitorGapMatrix({
               {filtered.map((row) => (
                 <tr key={row.topicKey} className="hover:bg-surface-2">
                   <td className="px-3 py-2.5 align-top">
-                    <span
-                      className="inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-ui-micro-8 font-bold"
-                      style={{
-                        backgroundColor: "var(--bg-muted)",
-                        color: row.priority === "P0" ? "var(--voc-neg)" : row.priority === "P1" ? "var(--voc-c1)" : "var(--ink-2)",
-                      }}
-                    >
+                    <span className="voc-priority" data-priority={row.priority}>
                       {priorityLabel(row.priority)}
                     </span>
                   </td>

@@ -19,6 +19,9 @@ import {
 import { buildVocUrlSearch, parseVocUrlFilters } from "../web/url-filters.ts";
 import {
   attributionLevelLabel,
+  modelChipView,
+  directionTone,
+  shanghaiPeriod,
   channelDisplayLabel,
   contentOriginLabel,
   formatBucketAxisLabel,
@@ -332,4 +335,31 @@ test("action direction engine derives actionable arrows from real evidence and n
       "•未指明具体方向:1",
     ],
   );
+});
+
+test("机型展开后展示完整原始分组，收起后仍可区分具体机型与品牌泛指", () => {
+  const models = aggregateModelBreakdown(Array.from({ length: 7 }, (_, i) => ({
+    feedbackId: String(i), brand: "ulefone", brandLabel: "Ulefone",
+    modelId: i ? String(i) : null, modelName: i ? "型号 " + i : null,
+  })));
+  const collapsed = modelChipView(models, false);
+  assert.equal(collapsed.visible.length, 5);
+  assert.equal(collapsed.more, 2);
+  assert.equal(collapsed.visible.every(chip => !chip.isBrandOnly), true);
+  assert.deepEqual(modelChipView(models, true).visible, models);
+  assert.equal(modelChipView(models, true).visible.at(-1)?.isBrandOnly, true);
+  assert.equal(modelChipView(models.slice(0, 4), false).more, 0);
+});
+
+test("方向语义逐一对应原始箭头，不对未指明的反馈补作判断", () => {
+  assert.equal(directionTone("↓"), "reduce");
+  assert.equal(directionTone("↑"), "increase");
+  assert.equal(directionTone("⚡"), "alert");
+  assert.equal(directionTone("•"), "neutral");
+});
+
+test("趋势浮层以东八区展示真实统计区间，跨年和闰月不偏移", () => {
+  assert.equal(shanghaiPeriod("2025-12-31", "day"), "2025-12-31 08:00 至 2026-01-01 08:00");
+  assert.equal(shanghaiPeriod("2024-02", "month"), "2024-02-01 08:00 至 2024-03-01 08:00");
+  assert.equal(shanghaiPeriod("2026", "year"), "2026-01-01 08:00 至 2027-01-01 08:00");
 });

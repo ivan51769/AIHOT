@@ -1,5 +1,7 @@
-import { useState } from "react";
+import { useId } from "react";
+import { ChartTooltip, useChartHover } from "./chart-tooltip";
 import {
+  shanghaiPeriod,
   channelColor,
   channelDisplayLabel,
   formatBucketAxisLabel,
@@ -27,7 +29,8 @@ function GranularitySwitch({
   ariaLabel: string;
 }) {
   return (
-    <div role="group" aria-label={ariaLabel} className="voc-lg-segmented shrink-0">
+    <div role="group" aria-label={ariaLabel} className="voc-lg-segmented voc-period-switch shrink-0">
+      <i aria-hidden="true" style={{ transform: `translateX(${100 * GRANULARITY_LABELS.findIndex(item => value === item.key)}%)` }} />
       {GRANULARITY_LABELS.map((item) => {
         const active = value === item.key;
         return (
@@ -56,6 +59,27 @@ function calcDeltaText(curr: number, prev: number | undefined): string | null {
   return `${diff >= 0 ? "+" : ""}${diff} (${pct >= 0 ? "+" : ""}${pct}%)`;
 }
 
+function Area({ path, baseline, color }: { path: string; baseline: number; color: string }) {
+  const id = useId();
+  // 各连续区间独立闭合，缺失触达值不插值。
+  return (
+    <g pointerEvents="none">
+      <defs>
+        <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+          <stop stopColor={color} stopOpacity=".24" />
+          <stop offset="1" stopColor={color} stopOpacity=".015" />
+        </linearGradient>
+      </defs>
+      {path.split("M").filter(Boolean).map((segment, i) => {
+        const points = segment.trim().split(" L");
+        const start = points[0]!.split(",")[0];
+        const end = points.at(-1)!.split(",")[0];
+        return <path key={i} fill={`url(#${id})`} d={`M${segment} L${end},${baseline} H${start} Z`} />;
+      })}
+    </g>
+  );
+}
+
 /** 1. 声量与触达趋势（双轴，按日/按周/按月/按年，X 轴带年份 + 动态准星与玻璃 Tooltip） */
 export function MentionsReachChart({
   data,
@@ -68,7 +92,8 @@ export function MentionsReachChart({
   onGranularityChange: (g: VocGranularity) => void;
   onDrill: (f: DrilldownFilter) => void;
 }) {
-  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const { hover, bind } = useChartHover<number>();
+  const hoverIdx = hover?.value ?? null;
   const totalMentions = data.reduce((s, d) => s + d.mentions, 0);
   const measuredPoints = data.filter((d) => d.reach !== null);
   const hasReach = measuredPoints.length > 0;
@@ -86,7 +111,7 @@ export function MentionsReachChart({
   const maxM = Math.max(1, ...data.map((d) => d.mentions));
   const maxR = Math.max(1, ...data.map((d) => d.reach ?? 0));
   const stepX = data.length > 1 ? plotW / (data.length - 1) : plotW / 2;
-  const barW = Math.min(28, Math.max(8, plotW / Math.max(data.length * 1.8, 4)));
+  const barW = Math.min(28, plotW / Math.max(data.length * 1.5, 4));
 
   const xOf = (i: number) => (data.length === 1 ? padL + plotW / 2 : padL + i * stepX);
   const yR = (v: number) => padT + plotH - (v / maxR) * plotH;
@@ -102,17 +127,16 @@ export function MentionsReachChart({
 
   const hovered = hoverIdx !== null ? data[hoverIdx] ?? null : null;
   const hoveredPrev = hoverIdx !== null && hoverIdx > 0 ? data[hoverIdx - 1] : undefined;
-  const hoverLeftPct = hoverIdx !== null ? Math.min(82, Math.max(18, (xOf(hoverIdx) / W) * 100)) : 50;
 
   return (
     <section data-voc-chart="mentions-reach" className="voc-lg-card flex flex-col p-4">
-      <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+      <div className="voc-trend-head">
         <div className="min-w-0">
           <h2 className="text-ui-body font-semibold text-ink">
             1. 声量与触达趋势 <span className="text-ui-caption font-normal text-ink-3">(Mentions &amp; Reach)</span>
           </h2>
           <p className="mt-0.5 text-ui-caption text-ink-3 tabular-nums">
-            声量 n = {totalMentions} · 触达：{totalReach !== null ? formatCompactNumber(totalReach) : "不可得"}（悬浮看详情，点击下钻原评）
+            声量 n = {totalMentions} · 触达：{totalReach !== null ? formatCompactNumber(totalReach) : "不可得"}
           </p>
         </div>
         <GranularitySwitch value={granularity} onChange={onGranularityChange} ariaLabel="声量与触达趋势时间粒度" />
@@ -121,18 +145,14 @@ export function MentionsReachChart({
       {data.length === 0 ? (
         <p className="py-10 text-center text-ui-body-sm text-ink-3">暂无符合筛选条件的时间序列样本。</p>
       ) : (
-        <div className="relative w-full" onMouseLeave={() => setHoverIdx(null)}>
-          {hovered && (
-            <div
-              data-voc-chart-tooltip="mentions-reach"
-              className="voc-lg-tooltip absolute top-1 z-20 w-56 -translate-x-1/2 px-3 py-2 text-ui-caption text-ink"
-              style={{ left: `${hoverLeftPct}%` }}
-            >
+        <div className="relative w-full">
+          {hovered && hover && (
+            <ChartTooltip anchor={hover} period={shanghaiPeriod(hovered.bucketDate, granularity)}>
               <p className="font-semibold text-ink">{formatBucketFullDateZh(hovered.bucketDate, granularity)}</p>
               <div className="mt-1 space-y-0.5 tabular-nums text-ink-2">
                 <p className="flex items-center justify-between gap-2">
                   <span>声量 (Mentions)</span>
-                  <strong className="text-ink">{hovered.mentions} 条</strong>
+                  <strong className="text-ink">{hovered.mentions} 条 · {(100 * hovered.mentions / totalMentions).toFixed(1)}%</strong>
                 </p>
                 {calcDeltaText(hovered.mentions, hoveredPrev?.mentions) && (
                   <p className="flex items-center justify-between gap-2 text-ui-caption-sm text-ink-3">
@@ -142,20 +162,19 @@ export function MentionsReachChart({
                 )}
                 <p className="flex items-center justify-between gap-2">
                   <span>触达 (Reach)</span>
-                  <strong className="text-ink">{hovered.reach !== null ? formatCompactNumber(hovered.reach) : "不可得"}</strong>
+                  <strong className="text-ink">{hovered.reach !== null ? hovered.reach.toLocaleString("zh-CN") : "不可得"}</strong>
                 </p>
               </div>
-              <p className="mt-1 border-t border-line-soft pt-1 text-ui-micro-8 text-accent-ink">点击节点下钻真实原评 →</p>
-            </div>
+            </ChartTooltip>
           )}
 
-          <div className="w-full overflow-x-auto">
-            <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full min-w-[300px]" role="img" aria-label="声量与触达双轴趋势图">
+          <div className="w-full">
+            <svg viewBox={`0 0 ${W} ${H}`} className="voc-plot h-auto w-full" role="img" aria-label="声量与触达双轴趋势图">
               {[0, 0.5, 1].map((ratio) => {
                 const y = padT + plotH * (1 - ratio);
                 return (
                   <g key={ratio}>
-                    <line x1={padL} y1={y} x2={W - padR} y2={y} stroke="var(--line-soft)" strokeDasharray="3 3" />
+                    <line x1={padL} y1={y} x2={W - padR} y2={y} stroke="var(--line-strong)" strokeDasharray="4 5" />
                     <text x={padL - 6} y={y + 3} textAnchor="end" className="text-ui-micro-7 tabular-nums" fill="var(--ink-3)">
                       {Math.round(maxM * ratio)}
                     </text>
@@ -166,7 +185,7 @@ export function MentionsReachChart({
                 );
               })}
 
-              {/* 垂直参考准星 (Crosshair) */}
+              <Area path={reachPath} baseline={padT + plotH} color="var(--voc-c2)" />
               {hoverIdx !== null && data[hoverIdx] && (
                 <line
                   data-voc-crosshair="mentions-reach"
@@ -175,9 +194,9 @@ export function MentionsReachChart({
                   x2={xOf(hoverIdx)}
                   y2={padT + plotH}
                   stroke="var(--accent)"
-                  strokeWidth="1.25"
+                  strokeWidth="1.6"
                   strokeDasharray="4 3"
-                  opacity="0.72"
+                  opacity="0.9"
                   pointerEvents="none"
                 />
               )}
@@ -186,7 +205,7 @@ export function MentionsReachChart({
                 const cx = xOf(i);
                 const bh = (d.mentions / maxM) * plotH;
                 const isHover = hoverIdx === i;
-                const hitW = Math.max(barW + 8, data.length > 1 ? stepX : plotW);
+                const hitW = data.length > 1 ? stepX : plotW;
                 const showTick =
                   data.length <= maxTicks ||
                   i === 0 ||
@@ -199,7 +218,7 @@ export function MentionsReachChart({
                   <g
                     key={d.bucketDate}
                     className="cursor-pointer"
-                    onMouseEnter={() => setHoverIdx(i)}
+                    {...bind(i)}
                     onClick={() =>
                       onDrill({
                         title: `声量与触达 · ${fullDate}`,
@@ -208,7 +227,7 @@ export function MentionsReachChart({
                       })
                     }
                   >
-                    <title>{`${fullDate} | 声量 (Mentions): ${d.mentions} | 触达 (Reach): ${d.reach !== null ? formatCompactNumber(d.reach) : "不可得"}`}</title>
+
                     {/* 隐形热区，便于平滑悬浮定位 */}
                     <rect x={cx - hitW / 2} y={padT} width={hitW} height={plotH} fill="transparent" />
                     <rect
@@ -223,6 +242,7 @@ export function MentionsReachChart({
                     />
                     {d.reach !== null && (
                       <circle
+                        data-highlighted={isHover}
                         cx={cx}
                         cy={yR(d.reach)}
                         r={isHover ? 6 : 4}
@@ -278,7 +298,8 @@ export function MentionsByCategoriesChart({
   data: VocOverviewResponse["mentionsByCategories"];
   onDrill: (f: DrilldownFilter) => void;
 }) {
-  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const { hover, bind } = useChartHover<number>();
+  const hoverIdx = hover?.value ?? null;
   const total = data.reduce((s, d) => s + d.mentions, 0);
   const r = 62;
   const strokeW = 24;
@@ -294,19 +315,21 @@ export function MentionsByCategoriesChart({
           <h2 className="text-ui-body font-semibold text-ink">
             2. 渠道声量分布 <span className="text-ui-caption font-normal text-ink-3">(Mentions by categories)</span>
           </h2>
-          <p className="mt-0.5 text-ui-caption text-ink-3 tabular-nums">按标准化渠道分布（样本 n = {total}，悬浮高亮，点击下钻）</p>
+          <p className="mt-0.5 text-ui-caption text-ink-3 tabular-nums">全部样本 n = {total} · 选择渠道查看原评</p>
         </div>
-        {hovered && (
-          <div className="voc-lg-tooltip px-2.5 py-1 text-ui-caption-sm tabular-nums text-ink">
-            <strong>{channelDisplayLabel(hovered.channel)}</strong>：{hovered.mentions} 条 ({hovered.sharePct}%)
-          </div>
+        {hovered && hover && (
+          <ChartTooltip anchor={hover}>
+            <strong>{channelDisplayLabel(hovered.channel)}</strong>
+            <p>声量 {hovered.mentions} 条 · {hovered.sharePct}%</p>
+            <p>触达 {hovered.reach?.toLocaleString("zh-CN") ?? "不可得"}</p>
+          </ChartTooltip>
         )}
       </div>
 
       {total === 0 ? (
         <p className="py-10 text-center text-ui-body-sm text-ink-3">暂无渠道声量样本。</p>
       ) : (
-        <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-center" onMouseLeave={() => setHoverIdx(null)}>
+        <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-center">
           <svg viewBox="0 0 180 180" className="h-44 w-44 shrink-0" role="img" aria-label="渠道声量分布环形图">
             <circle cx="90" cy="90" r={r} fill="none" stroke="var(--bg-muted)" strokeWidth={strokeW} />
             {data.map((d, idx) => {
@@ -331,11 +354,10 @@ export function MentionsByCategoriesChart({
                   opacity={hoverIdx === null || isHover ? 1 : 0.45}
                   className="cursor-pointer"
                   style={{ transition: "stroke-width 180ms ease, opacity 180ms ease" }}
-                  onMouseEnter={() => setHoverIdx(idx)}
+                  {...bind(idx)}
+                  data-highlighted={isHover}
                   onClick={() => onDrill({ title: `渠道声量 · ${chLabel}`, channel: d.channel })}
-                >
-                  <title>{`${chLabel}: ${d.mentions} (${d.sharePct}%) | 触达 (Reach): ${d.reach !== null ? formatCompactNumber(d.reach) : "不可得"}`}</title>
-                </circle>
+                 />
               );
             })}
             <text x="90" y="86" textAnchor="middle" className="text-ui-heading-sm font-bold tabular-nums" fill="var(--ink)">
@@ -354,7 +376,8 @@ export function MentionsByCategoriesChart({
                 <li key={d.channel}>
                   <button
                     type="button"
-                    onMouseEnter={() => setHoverIdx(idx)}
+                    {...bind(idx)}
+                    data-highlighted={isHover}
                     onClick={() => onDrill({ title: `渠道声量 · ${chLabel}`, channel: d.channel })}
                     className={
                       "flex w-full items-center justify-between gap-2 rounded-control px-2.5 py-1.5 text-left transition-colors " +
@@ -391,7 +414,8 @@ export function SentimentTrendChart({
   onGranularityChange: (g: VocGranularity) => void;
   onDrill: (f: DrilldownFilter) => void;
 }) {
-  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const { hover, bind } = useChartHover<number>();
+  const hoverIdx = hover?.value ?? null;
   const totalAnalyzed = data.reduce((s, d) => s + d.total, 0);
   const W = 560;
   const H = 216;
@@ -415,16 +439,15 @@ export function SentimentTrendChart({
   const compactYear = data.length > 4 && (granularity === "day" || granularity === "week");
 
   const hovered = hoverIdx !== null ? data[hoverIdx] ?? null : null;
-  const hoverLeftPct = hoverIdx !== null ? Math.min(82, Math.max(18, (xOf(hoverIdx) / W) * 100)) : 50;
 
   return (
     <section data-voc-chart="sentiment-trend" className="voc-lg-card flex flex-col p-4">
-      <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+      <div className="voc-trend-head">
         <div className="min-w-0">
           <h2 className="text-ui-body font-semibold text-ink">
             3. 情感趋势 <span className="text-ui-caption font-normal text-ink-3">(Sentiment)</span>
           </h2>
-          <p className="mt-0.5 text-ui-caption text-ink-3 tabular-nums">正/负情感双线趋势（已抽取样本 n = {totalAnalyzed}，悬浮看详情，点击节点下钻）</p>
+          <p className="mt-0.5 text-ui-caption text-ink-3 tabular-nums">已抽取样本 n = {totalAnalyzed} · 点击正负节点看原评</p>
         </div>
         <GranularitySwitch value={granularity} onChange={onGranularityChange} ariaLabel="情感趋势时间粒度" />
       </div>
@@ -432,39 +455,34 @@ export function SentimentTrendChart({
       {data.length === 0 ? (
         <p className="py-10 text-center text-ui-body-sm text-ink-3">暂无情感趋势样本。</p>
       ) : (
-        <div className="relative w-full" onMouseLeave={() => setHoverIdx(null)}>
-          {hovered && (
-            <div
-              data-voc-chart-tooltip="sentiment-trend"
-              className="voc-lg-tooltip absolute top-1 z-20 w-56 -translate-x-1/2 px-3 py-2 text-ui-caption text-ink"
-              style={{ left: `${hoverLeftPct}%` }}
-            >
+        <div className="relative w-full">
+          {hovered && hover && (
+            <ChartTooltip anchor={hover} period={shanghaiPeriod(hovered.bucketDate, granularity)}>
               <p className="font-semibold text-ink">{formatBucketFullDateZh(hovered.bucketDate, granularity)}</p>
               <div className="mt-1 space-y-0.5 tabular-nums">
                 <p className="flex items-center justify-between gap-2">
                   <span style={{ color: "var(--voc-pos)" }}>● 正面 (Positive)</span>
-                  <strong className="text-ink">{hovered.positive}</strong>
+                  <strong className="text-ink">{hovered.positive} · {hovered.total ? `${(hovered.positive / hovered.total * 100).toFixed(1)}%` : "—"}</strong>
                 </p>
                 <p className="flex items-center justify-between gap-2">
                   <span style={{ color: "var(--voc-neg)" }}>● 负面 (Negative)</span>
-                  <strong className="text-ink">{hovered.negative}</strong>
+                  <strong className="text-ink">{hovered.negative} · {hovered.total ? `${(hovered.negative / hovered.total * 100).toFixed(1)}%` : "—"}</strong>
                 </p>
                 <p className="flex items-center justify-between gap-2 text-ui-caption-sm text-ink-3">
                   <span>中性 / 混合</span>
                   <span>{hovered.neutral} / {hovered.mixed}（总 {hovered.total}）</span>
                 </p>
               </div>
-              <p className="mt-1 border-t border-line-soft pt-1 text-ui-micro-8 text-accent-ink">点击红/绿圆点下钻对应原评 →</p>
-            </div>
+            </ChartTooltip>
           )}
 
-          <div className="w-full overflow-x-auto">
-            <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full min-w-[300px]" role="img" aria-label="正负情感双线趋势图">
+          <div className="w-full">
+            <svg viewBox={`0 0 ${W} ${H}`} className="voc-plot h-auto w-full" role="img" aria-label="正负情感双线趋势图">
               {[0, 0.5, 1].map((ratio) => {
                 const y = padT + plotH * (1 - ratio);
                 return (
                   <g key={ratio}>
-                    <line x1={padL} y1={y} x2={W - padR} y2={y} stroke="var(--line-soft)" strokeDasharray="3 3" />
+                    <line x1={padL} y1={y} x2={W - padR} y2={y} stroke="var(--line-strong)" strokeDasharray="4 5" />
                     <text x={padL - 6} y={y + 3} textAnchor="end" className="text-ui-micro-7 tabular-nums" fill="var(--ink-3)">
                       {Math.round(maxV * ratio)}
                     </text>
@@ -472,7 +490,8 @@ export function SentimentTrendChart({
                 );
               })}
 
-              {/* 垂直参考准星 (Crosshair) */}
+              <Area path={posPath} baseline={padT + plotH} color="var(--voc-pos)" />
+              <Area path={negPath} baseline={padT + plotH} color="var(--voc-neg)" />
               {hoverIdx !== null && data[hoverIdx] && (
                 <line
                   data-voc-crosshair="sentiment-trend"
@@ -481,9 +500,9 @@ export function SentimentTrendChart({
                   x2={xOf(hoverIdx)}
                   y2={padT + plotH}
                   stroke="var(--accent)"
-                  strokeWidth="1.25"
+                  strokeWidth="1.6"
                   strokeDasharray="4 3"
-                  opacity="0.72"
+                  opacity="0.9"
                   pointerEvents="none"
                 />
               )}
@@ -494,7 +513,7 @@ export function SentimentTrendChart({
               {data.map((d, i) => {
                 const cx = xOf(i);
                 const isHover = hoverIdx === i;
-                const hitW = Math.max(20, data.length > 1 ? stepX : plotW);
+                const hitW = data.length > 1 ? stepX : plotW;
                 const showTick =
                   data.length <= maxTicks ||
                   i === 0 ||
@@ -504,9 +523,10 @@ export function SentimentTrendChart({
                 const fullDate = formatBucketFullDateZh(d.bucketDate, granularity);
 
                 return (
-                  <g key={d.bucketDate} onMouseEnter={() => setHoverIdx(i)}>
+                  <g key={d.bucketDate} {...bind(i)}>
                     <rect x={cx - hitW / 2} y={padT} width={hitW} height={plotH} fill="transparent" />
                     <circle
+                      data-highlighted={isHover}
                       cx={cx}
                       cy={yOf(d.positive)}
                       r={isHover ? 6.5 : 4.5}
@@ -516,10 +536,9 @@ export function SentimentTrendChart({
                       className="cursor-pointer"
                       style={{ transition: "r 160ms ease" }}
                       onClick={() => onDrill({ title: `正面声量 · ${fullDate}`, bucketDate: d.bucketDate, granularity, sentiment: "positive" })}
-                    >
-                      <title>{`${fullDate} 正面 (Positive): ${d.positive}（总已抽取 ${d.total}）`}</title>
-                    </circle>
+                     />
                     <circle
+                      data-highlighted={isHover}
                       cx={cx}
                       cy={yOf(d.negative)}
                       r={isHover ? 6.5 : 4.5}
@@ -529,9 +548,7 @@ export function SentimentTrendChart({
                       className="cursor-pointer"
                       style={{ transition: "r 160ms ease" }}
                       onClick={() => onDrill({ title: `负面声量 · ${fullDate}`, bucketDate: d.bucketDate, granularity, sentiment: "negative" })}
-                    >
-                      <title>{`${fullDate} 负面 (Negative): ${d.negative}（总已抽取 ${d.total}）`}</title>
-                    </circle>
+                     />
                     {showTick && (
                       <text
                         x={cx}
@@ -574,20 +591,20 @@ export function SentimentByCategoriesChart({
   data: VocOverviewResponse["sentimentByCategories"];
   onDrill: (f: DrilldownFilter) => void;
 }) {
-  const [hoverInfo, setHoverInfo] = useState<string | null>(null);
+  const { hover, bind } = useChartHover<string>();
   const total = data.reduce((s, d) => s + d.total, 0);
   const maxRow = Math.max(1, ...data.map((d) => d.total));
 
   return (
-    <section data-voc-chart="sentiment-by-categories" className="voc-lg-card flex flex-col p-4" onMouseLeave={() => setHoverInfo(null)}>
+    <section data-voc-chart="sentiment-by-categories" className="voc-lg-card flex flex-col p-4">
       <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 className="text-ui-body font-semibold text-ink">
             4. 分渠道情感构成 <span className="text-ui-caption font-normal text-ink-3">(Sentiment by categories)</span>
           </h2>
-          <p className="mt-0.5 text-ui-caption text-ink-3 tabular-nums">分渠道正/中/负情感堆叠（已抽取 n = {total}，点击柱段下钻原评）</p>
+          <p className="mt-0.5 text-ui-caption text-ink-3 tabular-nums">已抽取 n = {total} · 点击色块查看原评</p>
         </div>
-        {hoverInfo && <span className="voc-lg-tooltip px-2.5 py-1 text-ui-caption-sm tabular-nums text-ink">{hoverInfo}</span>}
+        {hover && <ChartTooltip anchor={hover}>{hover.value}</ChartTooltip>}
       </div>
 
       {data.length === 0 ? (
@@ -595,7 +612,7 @@ export function SentimentByCategoriesChart({
       ) : (
         <div className="space-y-2.5">
           {data.map((row) => {
-            const widthPct = Math.max(6, Math.round((row.total / maxRow) * 100));
+            const widthPct = (row.total / maxRow) * 100;
             const denom = Math.max(1, row.total);
             const chLabel = channelDisplayLabel(row.channel);
             const segs: Array<{ key: "positive" | "neutral" | "negative" | "mixed"; label: string; count: number; color: string }> = [
@@ -607,9 +624,9 @@ export function SentimentByCategoriesChart({
             return (
               <div key={row.channel} className="space-y-1">
                 <div className="flex items-center justify-between gap-2 text-ui-caption">
-                  <span className="truncate font-medium text-ink">{chLabel}</span>
-                  <span className="shrink-0 tabular-nums text-ink-3">
-                    n = {row.total}（正 {row.positive} / 中 {row.neutral} / 负 {row.negative}）
+                  <span className="font-medium text-ink">{chLabel}</span>
+                  <span className="tabular-nums text-ink-3">
+                    n = {row.total}（正 {row.positive} / 中 {row.neutral} / 混 {row.mixed} / 负 {row.negative}）
                   </span>
                 </div>
                 <div className="h-5 w-full rounded-full bg-bg-sunk p-0.5">
@@ -617,15 +634,15 @@ export function SentimentByCategoriesChart({
                     {segs
                       .filter((s) => s.count > 0)
                       .map((s) => {
-                        const pctVal = Math.round((s.count / denom) * 100);
+                        const pctVal = ((s.count / denom) * 100).toFixed(1);
                         return (
                           <button
                             key={s.key}
                             type="button"
-                            title={`${chLabel} · ${s.label}: ${s.count}/${row.total} (${pctVal}%)`}
+                            aria-label={`${chLabel} · ${s.label}: ${s.count}/${row.total} (${pctVal}%)`}
                             style={{ width: `${(s.count / denom) * 100}%`, backgroundColor: s.color }}
                             className="h-full transition-opacity hover:opacity-85"
-                            onMouseEnter={() => setHoverInfo(`${chLabel} · ${s.label}：${s.count}/${row.total} (${pctVal}%)`)}
+                            {...bind(`${chLabel} · ${s.label}：${s.count}/${row.total} (${pctVal}%)`)}
                             onClick={() =>
                               onDrill({
                                 title: `${chLabel} · ${s.label}原评`,

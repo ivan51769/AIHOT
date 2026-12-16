@@ -1,5 +1,8 @@
+import { useState, type ReactNode } from "react";
 import {
   channelDisplayLabel,
+  directionTone,
+  modelChipView,
   type ActionDirectionItem,
   type DrilldownFilter,
   type ModelBreakdownChip,
@@ -26,34 +29,17 @@ export function DirectionBadges({
   if (!directions || directions.length === 0) return null;
   return (
     <div className="flex flex-wrap items-center gap-1.5" data-voc-directions>
-      {directions.slice(0, 3).map((dir) => {
-        const toneColor =
-          dir.arrow === "↓"
-            ? "var(--voc-mix)"
-            : dir.arrow === "⚡"
-              ? "var(--voc-neg)"
-              : dir.arrow === "↑"
-                ? "var(--voc-pos)"
-                : "var(--ink-3)";
-        return (
-          <button
-            key={dir.key}
-            type="button"
-            title={dir.sampleInsightZh ? `原声要点：${dir.sampleInsightZh}` : `点击下钻「${dir.labelZh}」原评`}
-            onClick={() => onSelect(dir)}
-            className="voc-lg-chip font-medium"
-            style={{
-              borderColor: `color-mix(in srgb, ${toneColor} 38%, var(--line))`,
-              backgroundColor: `color-mix(in srgb, ${toneColor} 10%, var(--surface))`,
-              color: toneColor,
-            }}
-          >
-            <span aria-hidden="true" className="font-bold">{dir.arrow}</span>
-            <span>{dir.labelZh}</span>
-            <span className="tabular-nums opacity-85">({dir.count})</span>
-          </button>
-        );
-      })}
+      {directions.map((dir) => (
+        <button
+          key={dir.key}
+          type="button"
+          data-tone={directionTone(dir.arrow)}
+          title={dir.sampleInsightZh ? `原声要点：${dir.sampleInsightZh}` : "查看该主题原评"}
+          onClick={() => onSelect(dir)}
+        >
+          <b>{dir.arrow}</b> {dir.labelZh} <span>({dir.count})</span>
+        </button>
+      ))}
     </div>
   );
 }
@@ -66,11 +52,12 @@ export function ModelChips({
   models?: readonly ModelBreakdownChip[];
   onSelect: (chip: ModelBreakdownChip) => void;
 }) {
+  const [expanded, setExpanded] = useState(false);
   if (!models || models.length === 0) return null;
+  const { visible, more } = modelChipView(models, expanded);
   return (
     <div className="flex flex-wrap items-center gap-1.5" data-voc-model-chips>
-      <span className="text-ui-micro-8 text-ink-4">涉及机型：</span>
-      {models.slice(0, 5).map((chip) => (
+      {visible.map((chip) => (
         <button
           key={chip.modelId ? `m:${chip.modelId}` : `b:${chip.brand}`}
           type="button"
@@ -80,15 +67,18 @@ export function ModelChips({
               : `点击下钻 ${chip.brandLabel} ${chip.label} 在该主题下的 ${chip.count} 条原评`
           }
           onClick={() => onSelect(chip)}
-          className="voc-lg-chip"
+          className="voc-model"
           data-voc-model-chip={chip.isBrandOnly ? "brand_only" : "model_exact"}
         >
-          <span className={chip.isBrandOnly ? "text-ink-3" : "font-medium text-ink"}>{chip.label}</span>
-          <span className="tabular-nums text-ink-3">({chip.count})</span>
+          <span>{chip.label}</span>
+          <span>({chip.count})</span>
         </button>
       ))}
-      {models.length > 5 && (
-        <span className="text-ui-micro-8 text-ink-4">+{models.length - 5} 款</span>
+      {more > 0 && (
+        <button type="button" className="voc-expand" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}
+          title={expanded ? "收起机型与品牌" : "展开全部机型与品牌泛指"}>
+          {expanded ? "收起 ↑" : `+${more} 款`}
+        </button>
       )}
     </div>
   );
@@ -97,9 +87,11 @@ export function ModelChips({
 /** Q1 / Q2 / Q3 / Q4 / Q6 六问专题视图（显式展示具体机型胶囊 + 明确调整方向，点击任意条目/胶囊下钻真实原评） */
 export function VocQuestionsSection({
   data,
+  children,
   onDrill,
 }: {
   data: VocQuestionsResponse;
+  children: ReactNode;
   onDrill: (f: DrilldownFilter) => void;
 }) {
   return (
@@ -110,7 +102,7 @@ export function VocQuestionsSection({
           <div>
             <h2 className="text-ui-body font-semibold text-ink">Q1. {data.q1ProsCons.brandScope} 优缺点红黑榜</h2>
             <p className="mt-0.5 text-ui-caption text-ink-3 tabular-nums">
-              分母：自有品牌已抽取样本 n = {data.q1ProsCons.denominator}（每条标明调整方向与具体机型，点击胶囊直接下钻）
+              分母：自有品牌已抽取样本 n = {data.q1ProsCons.denominator}，选择机型查看对应原评
             </p>
           </div>
           <LowSampleBadge n={data.q1ProsCons.denominator} />
@@ -143,6 +135,7 @@ export function VocQuestionsSection({
                         <LowSampleBadge n={item.count} />
                       </span>
                     </button>
+                    <div className="voc-ratio" aria-hidden="true"><i style={{ width: `${item.pct}%` }} /></div>
                     <DirectionBadges
                       directions={item.directions}
                       onSelect={(dir) =>
@@ -204,6 +197,7 @@ export function VocQuestionsSection({
                         <LowSampleBadge n={item.count} />
                       </span>
                     </button>
+                    <div className="voc-ratio" aria-hidden="true"><i style={{ width: `${item.pct}%` }} /></div>
                     <DirectionBadges
                       directions={item.directions}
                       onSelect={(dir) =>
@@ -246,7 +240,7 @@ export function VocQuestionsSection({
           <div>
             <h2 className="text-ui-body font-semibold text-ink">Q2. 下一代产品功能诉求（增加 / 改进 / 删除）</h2>
             <p className="mt-0.5 text-ui-caption text-ink-3 tabular-nums">
-              分母：全量已抽取样本 n = {data.q2NextGen.denominator}（显式标出具体调整方向与涉及机型，点击机型胶囊直接看对应原评）
+              分母：全量已抽取样本 n = {data.q2NextGen.denominator}，选择机型查看对应原评
             </p>
           </div>
           <LowSampleBadge n={data.q2NextGen.denominator} />
@@ -286,6 +280,7 @@ export function VocQuestionsSection({
                         </span>
                       </button>
 
+                      <div className="voc-ratio" aria-hidden="true"><i style={{ width: `${item.pct}%` }} /></div>
                       <DirectionBadges
                         directions={item.directions}
                         onSelect={(dir) =>
@@ -315,7 +310,8 @@ export function VocQuestionsSection({
                       )}
 
                       <div className="flex flex-wrap items-center gap-2 pt-0.5 text-ui-caption-sm text-ink-3 tabular-nums">
-                        <span>已购 {item.postPurchaseCount} · 购前 {item.prePurchaseCount}</span>
+                        <span className="voc-stage">已购 {item.postPurchaseCount}</span>
+                        <span className="voc-stage">购前 {item.prePurchaseCount}</span>
                         <LowSampleBadge n={item.count} />
                       </div>
                     </li>
@@ -373,6 +369,7 @@ export function VocQuestionsSection({
                         {item.count}/{item.denominator} ({item.pct}%)
                       </span>
                     </button>
+                    <div className="voc-ratio" aria-hidden="true"><i style={{ width: `${item.pct}%` }} /></div>
                     <DirectionBadges
                       directions={item.directions}
                       onSelect={(dir) =>
@@ -435,6 +432,7 @@ export function VocQuestionsSection({
                         {item.count}/{item.denominator} ({item.pct}%)
                       </span>
                     </button>
+                    <div className="voc-ratio" aria-hidden="true"><i style={{ width: `${item.pct}%` }} /></div>
                     <DirectionBadges
                       directions={item.directions}
                       onSelect={(dir) =>
@@ -547,6 +545,8 @@ export function VocQuestionsSection({
           </div>
         )}
       </section>
+
+      {children}
 
       {/* Q6: 品牌 / 售后 / 系统更新 / 价格 / 产品质量五维评分卡 */}
       <section id="voc-q6" data-voc-question="q6" className="voc-lg-card scroll-mt-24 p-4">

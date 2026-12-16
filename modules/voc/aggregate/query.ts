@@ -1,3 +1,5 @@
+import { bucketRangeUtc } from "../period.ts";
+export { bucketRangeUtc } from "../period.ts";
 import type { Db } from "@aihot/backend/db";
 import { VOC_BRANDS, VOC_BRAND_LABELS, type VocBrand } from "../catalog.ts";
 
@@ -28,6 +30,8 @@ export interface VocOverviewResponse {
     reachTotal: number | null;
     reachMeasuredCount: number;
     reachActualTotal: number;
+    firstMetricDate: string | null;
+    lastMetricDate: string | null;
     granularity: VocGranularity;
     from: string | null;
     to: string | null;
@@ -93,6 +97,7 @@ export interface VocOverviewResponse {
 }
 
 export interface VocEvidenceQuery {
+  analyzed?: boolean;
   brand?: VocBrand;
   modelId?: string;
   country?: string;
@@ -162,28 +167,6 @@ export function bucketOf(dateStr: string, granularity: VocGranularity): string {
     return d.toISOString().slice(0, 10);
   }
   return dateStr;
-}
-
-export function bucketRangeUtc(bucketDate: string, granularity: VocGranularity): { start: string; end: string } | null {
-  if (granularity === "year" && /^\d{4}$/.test(bucketDate)) {
-    const y = Number(bucketDate);
-    const start = new Date(Date.UTC(y, 0, 1));
-    const end = new Date(Date.UTC(y + 1, 0, 1));
-    return { start: start.toISOString(), end: end.toISOString() };
-  }
-  if (granularity === "month" && /^\d{4}-\d{2}$/.test(bucketDate)) {
-    const [y, m] = bucketDate.split("-").map(Number);
-    const start = new Date(Date.UTC(y!, m! - 1, 1));
-    const end = new Date(Date.UTC(y!, m!, 1));
-    return { start: start.toISOString(), end: end.toISOString() };
-  }
-  if (/^\d{4}-\d{2}-\d{2}$/.test(bucketDate)) {
-    const start = new Date(`${bucketDate}T00:00:00Z`);
-    const end = new Date(start);
-    end.setUTCDate(end.getUTCDate() + (granularity === "week" ? 7 : 1));
-    return { start: start.toISOString(), end: end.toISOString() };
-  }
-  return null;
 }
 
 interface DailyMetricRow {
@@ -477,6 +460,8 @@ export async function queryVocOverview(db: Db, q: VocOverviewQuery): Promise<Voc
       reachTotal: reachMeasuredAll > 0 ? reachSumAll : null,
       reachMeasuredCount: reachMeasuredAll,
       reachActualTotal: reachActualAll,
+      firstMetricDate: rows.length ? isoDate(rows[0]!.metric_date) : null,
+      lastMetricDate: rows.length ? isoDate(rows.at(-1)!.metric_date) : null,
       granularity,
       from: q.from ?? null,
       to: q.to ?? null,
@@ -507,8 +492,11 @@ export async function queryVocEvidence(db: Db, q: VocEvidenceQuery): Promise<Voc
   const offset = Math.max(q.offset ?? 0, 0);
   const range = q.bucketDate ? bucketRangeUtc(q.bucketDate, q.granularity ?? "day") : null;
 
-  const fromTs = range?.start ?? (q.from ? `${q.from}T00:00:00Z` : null);
-  const toTs = range?.end ?? (q.to ? `${q.to}T23:59:59.999Z` : null);
+  // 时间点下钻同时受当前筛选窗口约束，跨月、跨年时也不多带原评。
+  const from = q.from ? bucketRangeUtc(q.from, "day")?.start : null;
+  const to = q.to ? bucketRangeUtc(q.to, "day")?.end : null;
+  const fromTs = from && (!range || from > range.start) ? from : range?.start ?? null;
+  const toTs = to && (!range || to < range.end) ? to : range?.end ?? null;
   const filterBrandOnly = q.modelId === "__brand_only__";
   const exactModelId = filterBrandOnly ? null : (q.modelId ?? null);
 
@@ -525,6 +513,7 @@ export async function queryVocEvidence(db: Db, q: VocEvidenceQuery): Promise<Voc
         AND (${q.country ?? null}::text IS NULL OR r.country_code = ${q.country ?? null}::text)
         AND (${q.channel ?? null}::text IS NULL OR r.channel_category = ${q.channel ?? null}::text)
         AND (${q.mediaGroup ?? null}::text IS NULL OR r.media_group = ${q.mediaGroup ?? null}::text)
+        AND (${q.analyzed ?? false}::boolean = FALSE OR a.sentiment IS NOT NULL)
         AND (${q.sentiment ?? null}::text IS NULL OR a.sentiment = ${q.sentiment ?? null}::text)
         AND (${q.journeyStage ?? null}::text IS NULL OR a.journey_stage = ${q.journeyStage ?? null}::text)
         AND (${q.issueKey ?? null}::text IS NULL OR EXISTS (
@@ -586,6 +575,7 @@ export async function queryVocEvidence(db: Db, q: VocEvidenceQuery): Promise<Voc
         AND (${q.country ?? null}::text IS NULL OR r.country_code = ${q.country ?? null}::text)
         AND (${q.channel ?? null}::text IS NULL OR r.channel_category = ${q.channel ?? null}::text)
         AND (${q.mediaGroup ?? null}::text IS NULL OR r.media_group = ${q.mediaGroup ?? null}::text)
+        AND (${q.analyzed ?? false}::boolean = FALSE OR a.sentiment IS NOT NULL)
         AND (${q.sentiment ?? null}::text IS NULL OR a.sentiment = ${q.sentiment ?? null}::text)
         AND (${q.journeyStage ?? null}::text IS NULL OR a.journey_stage = ${q.journeyStage ?? null}::text)
         AND (${q.issueKey ?? null}::text IS NULL OR EXISTS (

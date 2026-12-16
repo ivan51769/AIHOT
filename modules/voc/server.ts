@@ -82,6 +82,7 @@ export function registerVocRoutes(app: FastifyInstance): void {
         : undefined;
 
     const data = await queryVocEvidence(sql, {
+      analyzed: q.analyzed === "true",
       brand,
       modelId: typeof q.modelId === "string" && q.modelId.trim() ? q.modelId.trim() : undefined,
       country: typeof q.country === "string" && q.country.trim() ? q.country.trim().toUpperCase() : undefined,
@@ -122,7 +123,8 @@ export function registerVocRoutes(app: FastifyInstance): void {
   });
 
   // 只读待核队列摘要
-  app.get("/api/voc/pending", async (_req, reply) => {
+  app.get("/api/voc/pending", async (req, reply) => {
+    const dashboard = (req.query as { scope?: string }).scope === "dashboard";
     const rows = await sql<{
       id: string;
       platform: string;
@@ -135,6 +137,7 @@ export function registerVocRoutes(app: FastifyInstance): void {
       SELECT id, platform, country_code, pending_reason, body_original, canonical_url, published_at
       FROM voc_feedback_raw
       WHERE attribution_level = 'pending'
+        AND (${dashboard}::boolean = FALSE OR COALESCE(raw_meta_json->>'contentOrigin', 'ugc') <> 'brand_official')
       ORDER BY published_at DESC
       LIMIT 50
     `;
