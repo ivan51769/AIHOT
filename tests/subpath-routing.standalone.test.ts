@@ -60,6 +60,10 @@ const api = createServer((req, res) => {
     res.writeHead(302, { Location: "/admin/login?return=%2Fadmin" });
     return res.end();
   }
+  if (url.startsWith("/api/admin/me")) {
+    res.writeHead(401, { "Content-Type": "application/json" });
+    return res.end(JSON.stringify({ code: "unauthorized" }));
+  }
   res.writeHead(404, { "Content-Type": "application/json" });
   res.end(JSON.stringify({ code: "not_found", url }));
 });
@@ -176,6 +180,11 @@ test("API 代理双前缀兼容：/rugged-intel/api/* 与 /api/* 均返回 200�
   const authRes = await fetch(`${web.origin}/rugged-intel/api/auth/login?return=%2Fadmin`, { redirect: "manual" });
   assert.equal(authRes.status, 302);
   assert.equal(authRes.headers.get("location"), "/rugged-intel/admin/login?return=%2Fadmin");
+
+  // `/rugged-intel/admin` 未登录时经 React Router redirect 自动补单层 `/rugged-intel` 前缀，不出现双拼
+  const adminRes = await fetch(`${web.origin}/rugged-intel/admin`, { redirect: "manual" });
+  assert.equal(adminRes.status, 302);
+  assert.equal(adminRes.headers.get("location"), "/rugged-intel/api/auth/login?return=%2Fadmin");
 });
 
 test("向下兼容 302 跳转：保留 query string 且无重定向循环", async () => {

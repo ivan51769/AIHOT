@@ -21,7 +21,7 @@ export async function loader({ request }: Route.LoaderArgs) {
   const url = new URL(request.url);
   const target = safeReturn(url.searchParams.get("return") ?? SIGN_IN_HOME);
   // Already signed in: the sign-in page has nothing to offer; go where the visitor was headed.
-  if (await adminSignedIn(request).catch(() => false)) throw redirect(withBasePath(target));
+  if (await adminSignedIn(request).catch(() => false)) throw redirect(target);
   const options = await apiGet<{ password: boolean }>("/api/auth/options", { signal: request.signal }).catch(() => ({ password: true }));
   return { returnTo: target, error: url.searchParams.get("error"), ...options };
 }

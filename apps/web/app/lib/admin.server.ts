@@ -1,7 +1,7 @@
 // Admin loaders read /api/admin/* with the visitor's own cookie; the web process holds no session.
 import { data, redirect } from "react-router";
 import { API_BASE_URL } from "./api.server.ts";
-import { stripBasePath, withBasePath } from "./base-path.ts";
+import { stripBasePath } from "./base-path.ts";
 
 function adminHeaders(request: Request) {
   return { accept: "application/json", cookie: request.headers.get("cookie") ?? "", "user-agent": request.headers.get("user-agent") ?? "" };
@@ -19,7 +19,8 @@ async function get<T>(request: Request, path: string, gray: boolean): Promise<T>
   if (res.status === 401) {
     if (gray) throw data({ message: "not_found" }, { status: 404 });
     const url = new URL(request.url);
-    throw redirect(withBasePath(`/api/auth/login?${new URLSearchParams({ return: stripBasePath(url.pathname) + url.search })}`));
+    // React Router 8.5.4 在 basename 模式下会自动为 redirect() 相对路径补齐 `/rugged-intel` 前缀。
+    throw redirect(`/api/auth/login?${new URLSearchParams({ return: stripBasePath(url.pathname) + url.search })}`);
   }
   if (res.status === 404) throw data({ message: "not_found" }, { status: 404 });
   if (!res.ok) {
