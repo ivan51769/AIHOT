@@ -12,7 +12,7 @@ import type { ServerBuild } from "react-router";
 import { isApiOwned, isPrivatePage, resolveRedirect } from "@aihot/contracts/http-policy";
 import { BROWSER_MAX_SECONDS } from "./app/lib/api.server.ts";
 import { proxyToApi } from "./app/lib/api-proxy.server.ts";
-import { APP_BASE_PATH, APP_BASE_SLASH, hasBasePath, stripBasePath, withBasePath } from "./app/lib/base-path.ts";
+import { canonicalizeBasePath, hasBasePath, stripBasePath, withBasePath } from "./app/lib/base-path.ts";
 import { logError } from "./app/lib/errors.server.ts";
 
 const PORT = Number(process.env.WEB_PORT || 3000);
@@ -202,9 +202,10 @@ async function handle(req: import("node:http").IncomingMessage, res: import("nod
   const search = qi >= 0 ? raw.slice(qi) : "";
   const isRead = req.method === "GET" || req.method === "HEAD";
 
-  // 精确无尾斜杠 `/rugged-intel` 302 跳转至 `/rugged-intel/`，保留原始 query string。
-  if (isRead && pathname === APP_BASE_PATH) {
-    return sendRedirect(res, 302, `${APP_BASE_SLASH}${search}`);
+  // 规范化子路径：无尾斜杠 `/rugged-intel`、重复前缀 `/rugged-intel/rugged-intel/*` 与多余连续斜杠统一 302 跳转并保留 query string。
+  if (isRead) {
+    const canonical = canonicalizeBasePath(pathname);
+    if (canonical) return sendRedirect(res, 302, `${canonical}${search}`);
   }
 
   if (hasBasePath(pathname)) {

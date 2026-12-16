@@ -380,7 +380,20 @@ export const EMBED_BOOT_SCRIPT = `(function () {
     if (window.self === window.top) return;
     var query = new URLSearchParams(location.search);
     var root = document.documentElement;
-    if (query.get('embed') === 'hub') sessionStorage.setItem('hub-embed', '1');
+    var parentTheme = null;
+    var parentPalette = null;
+    var sameOriginHub = false;
+    try {
+      if (window.parent && window.parent.location.origin === location.origin && window.parent.location.pathname.indexOf('/activation-overview') === 0) {
+        sameOriginHub = true;
+        var pDoc = window.parent.document && window.parent.document.documentElement;
+        if (pDoc && pDoc.dataset) {
+          parentTheme = pDoc.dataset.theme || null;
+          parentPalette = pDoc.dataset.palette || null;
+        }
+      }
+    } catch (e) {}
+    if (query.get('embed') === 'hub' || sameOriginHub) sessionStorage.setItem('hub-embed', '1');
     if (sessionStorage.getItem('hub-embed') !== '1') return;
     var colors = { a: '#f6f4ef', b: '#f1f5f9', c: '#0f1115' };
     function set(theme, palette) {
@@ -396,8 +409,10 @@ export const EMBED_BOOT_SCRIPT = `(function () {
     }
     root.dataset.embed = 'hub';
     var theme = query.get('theme');
-    if (theme !== 'light' && theme !== 'dark') theme = sessionStorage.getItem('hub-theme') || root.dataset.theme;
-    set(theme, sessionStorage.getItem('hub-palette'));
+    if (theme !== 'light' && theme !== 'dark') theme = parentTheme || sessionStorage.getItem('hub-theme') || root.dataset.theme;
+    var palette = query.get('palette');
+    if (palette !== 'a' && palette !== 'b' && palette !== 'c') palette = parentPalette || sessionStorage.getItem('hub-palette');
+    set(theme, palette);
     window.addEventListener('message', function (event) {
       if ((event.origin !== '${HUB_ORIGIN}' && event.origin !== location.origin) || event.source !== window.parent || event.data?.type !== 'hub-theme') return;
       set(event.data.theme, event.data.palette);
@@ -419,6 +434,8 @@ export function tellHubPage(path: string) {
   const url = new URL(path, location.origin);
   url.searchParams.delete("embed");
   url.searchParams.delete("theme");
+  url.searchParams.delete("palette");
+  url.searchParams.delete("themeChoice");
   window.parent.postMessage({ type: "rugged-intel-page", path: url.pathname + url.search }, hubTargetOrigin());
 }
 

@@ -21,6 +21,21 @@ export function stripBasePath(pathname: string): string {
   return pathname;
 }
 
+/**
+ * 规范化 `/rugged-intel` 子路径：折叠重复子路径前缀（如 `/rugged-intel/rugged-intel/*`）、
+ * 多余连续斜杠（如 `/rugged-intel//*`）及缺失尾斜杠（`/rugged-intel`）。
+ * 路径已规范或不属于 `/rugged-intel` 前缀时返回 null，保证重定向幂等且无循环。
+ */
+export function canonicalizeBasePath(pathname: string): string | null {
+  if (!hasBasePath(pathname)) return null;
+  let normalized = pathname.replace(/\/{2,}/g, "/");
+  while (normalized === `${APP_BASE_PATH}${APP_BASE_PATH}` || normalized.startsWith(`${APP_BASE_SLASH}${APP_BASE_PATH.slice(1)}/`)) {
+    normalized = normalized.slice(APP_BASE_PATH.length);
+  }
+  if (normalized === APP_BASE_PATH) normalized = APP_BASE_SLASH;
+  return normalized !== pathname ? normalized : null;
+}
+
 /** 将 srcset 中以 `/` 开头的站内候选项补齐 `/rugged-intel` 前缀。 */
 export function withBasePathInSrcSet(srcSet: string | undefined): string | undefined {
   if (!srcSet) return srcSet;

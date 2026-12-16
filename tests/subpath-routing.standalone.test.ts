@@ -7,6 +7,7 @@ import { after, before, test } from "node:test";
 import {
   APP_BASE_PATH,
   APP_BASE_SLASH,
+  canonicalizeBasePath,
   hasBasePath,
   rewriteRootPathsInHtml,
   stripBasePath,
@@ -93,6 +94,17 @@ test("base-path 路径助手与 VoC URL 筛选前缀保持", () => {
   assert.equal(stripBasePath("/rugged-intel/"), "/");
   assert.equal(stripBasePath("/rugged-intel/voc"), "/voc");
   assert.equal(stripBasePath("/voc"), "/voc");
+
+  assert.equal(canonicalizeBasePath("/rugged-intel"), "/rugged-intel/");
+  assert.equal(canonicalizeBasePath("/rugged-intel/"), null);
+  assert.equal(canonicalizeBasePath("/rugged-intel/voc"), null);
+  assert.equal(canonicalizeBasePath("/rugged-intel//"), "/rugged-intel/");
+  assert.equal(canonicalizeBasePath("/rugged-intel//voc"), "/rugged-intel/voc");
+  assert.equal(canonicalizeBasePath("/rugged-intel/rugged-intel"), "/rugged-intel/");
+  assert.equal(canonicalizeBasePath("/rugged-intel/rugged-intel/"), "/rugged-intel/");
+  assert.equal(canonicalizeBasePath("/rugged-intel/rugged-intel/voc"), "/rugged-intel/voc");
+  assert.equal(canonicalizeBasePath("/rugged-intel/rugged-intel/rugged-intel/seller-launches"), "/rugged-intel/seller-launches");
+  assert.equal(canonicalizeBasePath("/voc"), null);
 
   assert.equal(
     withBasePathInSrcSet("/api/img-proxy?u=1 320w, /rugged-intel/api/img-proxy?u=2 640w"),
@@ -203,4 +215,38 @@ test("向下兼容 302 跳转：保留 query string 且无重定向循环", asyn
     // 确保目标地址不再 302 回自身（无循环）
     assert.ok(expectedLocation.startsWith("/rugged-intel/"), from);
   }
+});
+
+test("重复前缀与多余斜杠 302 规范化重定向并保留 query string，跟随后返回 200", async () => {
+  const cases: Array<[string, string]> = [
+    ["/rugged-intel/rugged-intel", "/rugged-intel/"],
+    ["/rugged-intel/rugged-intel/?embed=hub&theme=light&palette=a", "/rugged-intel/?embed=hub&theme=light&palette=a"],
+    ["/rugged-intel/rugged-intel/voc?brand=Ulefone&embed=hub", "/rugged-intel/voc?brand=Ulefone&embed=hub"],
+    ["/rugged-intel/rugged-intel/rugged-intel/seller-launches?embed=hub", "/rugged-intel/seller-launches?embed=hub"],
+    ["/rugged-intel//?embed=hub&theme=light", "/rugged-intel/?embed=hub&theme=light"],
+    ["/rugged-intel//voc?embed=hub", "/rugged-intel/voc?embed=hub"],
+  ];
+
+  for (const [from, expectedLocation] of cases) {
+    const res = await fetch(`${web.origin}${from}`, { redirect: "manual" });
+    assert.equal(res.status, 302, from);
+    assert.equal(res.headers.get("location"), expectedLocation, from);
+    assert.equal(canonicalizeBasePath(expectedLocation.split("?")[0]!), null, `idempotent ${expectedLocation}`);
+  }
+
+  // 跟随重定向后应直达首页 200，而不是 404
+  const followed = await fetch(`${web.origin}/rugged-intel/rugged-intel/?embed=hub&theme=light&palette=a`);
+  assert.equal(followed.status, 200);
+  const html = await followed.text();
+  assert.match(html, /sameOriginHub/);
+  assert.match(html, /query\.get\('palette'\)/);
+});
+
+test("真实 404 兜底页仍注入中台同源 embed 主题引导脚本", async () => {
+  const res = await fetch(`${web.origin}/rugged-intel/not-a-real-route-xyz?embed=hub&theme=light&palette=a`, { redirect: "manual" });
+  assert.equal(res.status, 404);
+  const html = await res.text();
+  assert.match(html, /找不到这个页面/);
+  assert.match(html, /sameOriginHub/);
+  assert.match(html, /query\.get\('palette'\)/);
 });
