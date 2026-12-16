@@ -13,6 +13,7 @@ import {
 } from "../ingest/l1-adapters.ts";
 import { ingestFeedbackBatch } from "../ingest/store.ts";
 import { computeTransparentReach, type RawFeedbackInput } from "../ingest/types.ts";
+import { isBrandOfficialYouTubeChannel, syncYouTubeVoc } from "../ingest/youtube-sync.ts";
 
 after(() => closeDb());
 
@@ -220,4 +221,157 @@ test("20 regression cases (mixed ASIN, multi-candidate, conflict, missing model)
     WHERE batch_id = ${receipt.batchId} AND (attribution_level <> 'pending' OR model_id IS NOT NULL)
   `;
   assert.equal(misattributed[0]?.cnt, 0);
+});
+
+test("YouTube official channel detector isolates brand accounts without false positives", () => {
+  assert.equal(isBrandOfficialYouTubeChannel("Ulefone Official"), "ulefone");
+  assert.equal(isBrandOfficialYouTubeChannel("@UlefoneMobile"), "ulefone");
+  assert.equal(isBrandOfficialYouTubeChannel("Blackview"), "blackview");
+  assert.equal(isBrandOfficialYouTubeChannel("Oukitel Official"), "oukitel");
+  assert.equal(isBrandOfficialYouTubeChannel("Doogee Global"), "doogee");
+  assert.equal(isBrandOfficialYouTubeChannel("RugOne Official"), "rugone");
+
+  assert.equal(isBrandOfficialYouTubeChannel("OSReviews"), null);
+  assert.equal(isBrandOfficialYouTubeChannel("Tech Reviews Rugged"), null);
+  assert.equal(isBrandOfficialYouTubeChannel("Ulefone Fan Club"), null);
+  assert.equal(isBrandOfficialYouTubeChannel("RuggedPhoneTester"), null);
+});
+
+test("syncYouTubeVoc isolates official channels, enforces quota guardrails, and handles 403 quotaExceeded cleanly", async () => {
+  await seedModelCatalog(sql);
+  const fakeKey = "FAKE_YT_KEY_DO_NOT_ECHO";
+
+  // 1) 正常离线闭环：1 个官方频道视频被隔离 + 1 个第三方评测视频下有 1 条真实评论 + 1 条官方账号回复
+  const calls: string[] = [];
+  const okRes = await syncYouTubeVoc(sql, {
+    apiKey: fakeKey,
+    queries: [{ brand: "ulefone", query: "Ulefone Armor review" }],
+    maxQuotaUnits: 500,
+    rebuildMetrics: false,
+    httpGet: async (rawUrl) => {
+      const u = new URL(rawUrl);
+      calls.push(u.pathname);
+      if (u.pathname.endsWith("/search")) {
+        return {
+          status: 200,
+          text: JSON.stringify({
+            items: [
+              {
+                id: { videoId: "vid_official_1" },
+                snippet: {
+                  title: "Ulefone Armor 28 Ultra Official Launch",
+                  description: "Official promo video",
+                  channelId: "ch_off",
+                  channelTitle: "Ulefone Official",
+                  publishedAt: "2026-12-15T10:00:00Z",
+                },
+              },
+              {
+                id: { videoId: "vid_ugc_1" },
+                snippet: {
+                  title: "Ulefone Armor 28 Ultra Honest Review",
+                  description: "Independent review",
+                  channelId: "ch_rev",
+                  channelTitle: "OSReviews",
+                  publishedAt: "2026-12-15T12:00:00Z",
+                },
+              },
+            ],
+          }),
+        };
+      }
+      if (u.pathname.endsWith("/videos")) {
+        return {
+          status: 200,
+          text: JSON.stringify({
+            items: [
+              {
+                id: "vid_ugc_1",
+                snippet: { title: "Ulefone Armor 28 Ultra Honest Review", defaultAudioLanguage: "en-US" },
+                statistics: { viewCount: "42000" },
+              },
+            ],
+          }),
+        };
+      }
+      if (u.pathname.endsWith("/commentThreads")) {
+        return {
+          status: 200,
+          text: JSON.stringify({
+            items: [
+              {
+                id: "yt_c_real_1",
+                snippet: {
+                  videoId: "vid_ugc_1",
+                  totalReplyCount: 2,
+                  topLevelComment: {
+                    id: "yt_c_real_1",
+                    snippet: {
+                      authorDisplayName: "OutdoorHiker99",
+                      textOriginal: "Ulefone Armor 28 Ultra thermal camera works great on my hike, but it is quite heavy.",
+                      likeCount: 12,
+                      publishedAt: "2026-12-15T15:00:00Z",
+                    },
+                  },
+                },
+              },
+              {
+                id: "yt_c_off_1",
+                snippet: {
+                  videoId: "vid_ugc_1",
+                  totalReplyCount: 0,
+                  topLevelComment: {
+                    id: "yt_c_off_1",
+                    snippet: {
+                      authorDisplayName: "@UlefoneOfficial",
+                      textOriginal: "Thanks for reviewing Ulefone Armor 28 Ultra!",
+                      likeCount: 5,
+                      publishedAt: "2026-12-15T16:00:00Z",
+                    },
+                  },
+                },
+              },
+            ],
+          }),
+        };
+      }
+      throw new Error(`Unexpected endpoint: ${u.pathname}`);
+    },
+  });
+
+  assert.equal(okRes.status, "ok");
+  assert.equal(okRes.quotaUsed, 102); // 100 search + 1 videos + 1 commentThreads
+  assert.equal(okRes.officialVideosIsolated, 1);
+  assert.equal(okRes.officialCommentsIsolated, 1);
+  assert.equal(okRes.thirdPartyVideosScanned, 1);
+  assert.equal(okRes.collectedItems, 3);
+  assert.ok(okRes.receipt && okRes.receipt.insertedRows === 3);
+
+  const stored = await sql<{ content_origin: string; cnt: number }[]>`
+    SELECT COALESCE(raw_meta_json->>'contentOrigin', 'ugc') AS content_origin, count(*)::int AS cnt
+    FROM voc_feedback_raw
+    WHERE batch_id = ${okRes.receipt!.batchId}
+    GROUP BY 1
+  `;
+  const byOrigin = Object.fromEntries(stored.map((r) => [r.content_origin, r.cnt]));
+  assert.equal(byOrigin.brand_official, 2);
+  assert.equal(byOrigin.ugc, 1);
+
+  // 2) 遇 HTTP 403 quotaExceeded 优雅中止且错误信息绝不泄露明文 API Key
+  const quotaRes = await syncYouTubeVoc(sql, {
+    apiKey: fakeKey,
+    queries: [
+      { brand: "ulefone", query: "Ulefone Armor review" },
+      { brand: "doogee", query: "Doogee V40 review" },
+    ],
+    rebuildMetrics: false,
+    httpGet: async () => ({
+      status: 403,
+      text: JSON.stringify({ error: { errors: [{ reason: "quotaExceeded" }] } }),
+    }),
+  });
+  assert.equal(quotaRes.status, "quota_exceeded");
+  assert.equal(quotaRes.quotaExceeded, true);
+  assert.equal(quotaRes.searchedQueries, 1);
+  assert.ok(quotaRes.errors.every((e) => !e.includes(fakeKey)));
 });

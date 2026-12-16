@@ -1,3 +1,4 @@
+import { guardedFetch } from "@aihot/backend/lib/http-fetch";
 import { VOC_BRANDS } from "../catalog.ts";
 import type { RawFeedbackInput } from "./types.ts";
 
@@ -235,6 +236,7 @@ export function parseYouTubeCommentThreads(
     videoId: string;
     videoTitle?: string;
     videoViewCount?: number | null;
+    videoChannelTitle?: string | null;
     countryCode?: string;
     originalLang?: string;
     modelHint?: string | null;
@@ -274,7 +276,11 @@ export function parseYouTubeCommentThreads(
         replies: typeof thread.snippet?.totalReplyCount === "number" ? thread.snippet.totalReplyCount : 0,
         videoViewsCap: videoMeta.videoViewCount ?? null,
       },
-      rawMeta: { videoId, videoTitle: videoMeta.videoTitle ?? null },
+      rawMeta: {
+        videoId,
+        videoTitle: videoMeta.videoTitle ?? null,
+        videoChannelTitle: videoMeta.videoChannelTitle ?? null,
+      },
     });
   }
   return items;
@@ -299,10 +305,20 @@ export async function fetchYouTubeComments(opts: {
   url.searchParams.set("textFormat", "plainText");
   url.searchParams.set("key", key.trim());
 
-  const fetchImpl = opts.fetchImpl ?? fetch;
-  const res = await fetchImpl(url.toString());
-  if (!res.ok) throw new Error(`YouTube API failed: HTTP ${res.status}`);
-  const json = (await res.json()) as YouTubeCommentThreadResponse;
+  let json: YouTubeCommentThreadResponse;
+  if (opts.fetchImpl) {
+    const res = await opts.fetchImpl(url.toString());
+    if (!res.ok) throw new Error(`YouTube API failed: HTTP ${res.status}`);
+    json = (await res.json()) as YouTubeCommentThreadResponse;
+  } else {
+    const res = await guardedFetch(url.toString(), {
+      route: "egress",
+      timeoutMs: 20_000,
+      headers: { Accept: "application/json" },
+    });
+    if (res.status !== 200) throw new Error(`YouTube API failed: HTTP ${res.status}`);
+    json = JSON.parse(res.text()) as YouTubeCommentThreadResponse;
+  }
   return {
     status: "ok",
     items: parseYouTubeCommentThreads(json, {

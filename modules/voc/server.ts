@@ -13,6 +13,7 @@ import { queryVocQuestions } from "./aggregate/questions.ts";
 import { parseSocialCsv, SOCIAL_CSV_TEMPLATE } from "./ingest/social-csv.ts";
 import { ingestFeedbackBatch } from "./ingest/store.ts";
 import { normalizeChannelFilter } from "./ingest/types.ts";
+import { syncYouTubeVoc } from "./ingest/youtube-sync.ts";
 import { pushVocReportToFeishu } from "./report/feishu.ts";
 import { generateVocReport, listVocReports } from "./report/generator.ts";
 
@@ -294,6 +295,13 @@ export const vocServer: ServerModule = {
     },
   },
   schedules: [
+    {
+      name: "voc.youtube_sync",
+      cron: "15 */6 * * *",
+      when: () => process.env.COLLECT_ENABLED === "true" && Boolean(process.env.YOUTUBE_API_KEY?.trim()),
+      run: () => syncYouTubeVoc(sql),
+      missed: "skip",
+    },
     {
       name: "voc.rebuild_daily_metrics",
       cron: "*/30 * * * *",
