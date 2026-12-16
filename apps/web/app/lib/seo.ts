@@ -5,14 +5,17 @@ import type { MetaDescriptor } from "react-router";
 import { REPORT_NAMES, reportDateLabel, STORY_INDEX_MIN_SOURCES, type ReportDetail, type StoryDetail, type TimelineFilters } from "@aihot/contracts/site";
 import { isCategoryKey, isChannelKey } from "@aihot/contracts/taxonomy";
 import { SITE, subjectAfter, withSubject } from "@aihot/site";
+import { APP_BASE_PATH } from "./base-path.ts";
 
 /**
  * The site's address: SITE_URL while rendering on the server (what crawlers and share previews read),
- * the page's own origin in the browser.
+ * the page's own origin in the browser. 统一附带 `/rugged-intel` 子路径前缀（避免重复叠加）。
  */
 export function siteUrl(): string {
-  if (typeof window !== "undefined") return window.location.origin;
-  return (process.env.SITE_URL || SITE.defaultUrl).replace(/\/+$/, "");
+  const raw = typeof window !== "undefined"
+    ? window.location.origin
+    : (process.env.SITE_URL || SITE.defaultUrl).replace(/\/+$/, "");
+  return raw.endsWith(APP_BASE_PATH) ? raw : `${raw}${APP_BASE_PATH}`;
 }
 
 const HOME_TITLE = SITE.homeTitle;

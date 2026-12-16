@@ -12,6 +12,7 @@ import type { ServerBuild } from "react-router";
 import { isApiOwned, isPrivatePage, resolveRedirect } from "@aihot/contracts/http-policy";
 import { BROWSER_MAX_SECONDS } from "./app/lib/api.server.ts";
 import { proxyToApi } from "./app/lib/api-proxy.server.ts";
+import { APP_BASE_PATH, APP_BASE_SLASH, hasBasePath, stripBasePath, withBasePath } from "./app/lib/base-path.ts";
 import { logError } from "./app/lib/errors.server.ts";
 
 const PORT = Number(process.env.WEB_PORT || 3000);
@@ -138,7 +139,7 @@ function pageResponse(req: import("node:http").IncomingMessage, res: import("nod
   const target = req.url ?? "/";
   // An origin-form target is a path even when it starts with //, not a new URL authority.
   const url = new URL(target.startsWith("/") ? `http://web.local${target}` : target, "http://web.local");
-  const pathname = decodeURIComponent(url.pathname).replace(/\.data$/, "");
+  const pathname = stripBasePath(decodeURIComponent(url.pathname).replace(/\.data$/, ""));
   const publicRead = (req.method === "GET" || req.method === "HEAD") && !isPrivatePage(pathname);
   if (publicRead && url.pathname.endsWith(".data")) {
     url.searchParams.delete("_routes");
@@ -181,29 +182,79 @@ function pageResponse(req: import("node:http").IncomingMessage, res: import("nod
   }) as typeof res.writeHead;
 }
 
+function forwardedHeaders(req: import("node:http").IncomingMessage): import("node:http").OutgoingHttpHeaders {
+  // The visitor's address, decided here: the one the trusted proxy saw (the last X-Forwarded-For
+  // entry), or this connection's own. Both headers carry only that.
+  const forwarded = String(req.headers["x-forwarded-for"] ?? "").split(",").map((v) => v.trim()).filter(Boolean);
+  const client = TRUST_PROXY && forwarded.length ? forwarded[forwarded.length - 1]! : (req.socket.remoteAddress ?? "");
+  return { "x-forwarded-for": client, "x-real-ip": client };
+}
+
+function sendRedirect(res: import("node:http").ServerResponse, status: number, location: string, extraHeaders: Record<string, string> = {}) {
+  res.writeHead(status, { "Cache-Control": "private, no-store", ...extraHeaders, Location: location });
+  res.end();
+}
+
 async function handle(req: import("node:http").IncomingMessage, res: import("node:http").ServerResponse) {
   const raw = req.url ?? "/";
   const qi = raw.indexOf("?");
   const pathname = qi >= 0 ? raw.slice(0, qi) : raw;
   const search = qi >= 0 ? raw.slice(qi) : "";
+  const isRead = req.method === "GET" || req.method === "HEAD";
 
-  const decision = resolveRedirect(pathname, search);
-  if (decision) {
-    for (const [k, v] of Object.entries(decision.headers)) res.setHeader(k, v);
-    if (decision.location) res.setHeader("Location", decision.location);
-    res.statusCode = decision.status;
-    return res.end(decision.location ? undefined : decision.status === 410 ? "Gone" : "Not found");
+  // 精确无尾斜杠 `/rugged-intel` 302 跳转至 `/rugged-intel/`，保留原始 query string。
+  if (isRead && pathname === APP_BASE_PATH) {
+    return sendRedirect(res, 302, `${APP_BASE_SLASH}${search}`);
   }
 
+  if (hasBasePath(pathname)) {
+    const stripped = stripBasePath(pathname);
+
+    // `/rugged-intel/api/*` 等 API 归属路径：剥离前缀后转发至上游 API，并保持 3xx Location 留在子路径内。
+    if (isApiOwned(stripped)) {
+      return proxyToApi(req, res, forwardedHeaders(req), {
+        targetPath: `${stripped}${search}`,
+        rewriteLocationPrefix: true,
+      });
+    }
+
+    const decision = resolveRedirect(stripped, search);
+    if (decision) {
+      for (const [k, v] of Object.entries(decision.headers)) res.setHeader(k, v);
+      if (decision.location) res.setHeader("Location", withBasePath(decision.location));
+      res.statusCode = decision.status;
+      return res.end(decision.location ? undefined : decision.status === 410 ? "Gone" : "Not found");
+    }
+
+    // 优先响应 `/rugged-intel/assets/*` 等构建产物与静态文件（含 Brotli/Gzip 压缩与缓存头）。
+    if (isRead && stripped.includes(".") && (await serveStatic(req, stripped, res))) return;
+
+    pageResponse(req, res);
+    return ssr(req, res);
+  }
+
+  // 向下兼容：原根路径 `/api/*`（含 `/api/health`、`/api/hub/status`、`/api/voc/*` 等）继续直转上游 API。
   if (isApiOwned(pathname)) {
-    // The visitor's address, decided here: the one the trusted proxy saw (the last X-Forwarded-For
-    // entry), or this connection's own. Both headers carry only that.
-    const forwarded = String(req.headers["x-forwarded-for"] ?? "").split(",").map((v) => v.trim()).filter(Boolean);
-    const client = TRUST_PROXY && forwarded.length ? forwarded[forwarded.length - 1]! : (req.socket.remoteAddress ?? "");
-    return proxyToApi(req, res, { "x-forwarded-for": client, "x-real-ip": client });
+    return proxyToApi(req, res, forwardedHeaders(req));
   }
 
-  if ((req.method === "GET" || req.method === "HEAD") && pathname.includes(".") && (await serveStatic(req, pathname, res))) return;
+  // 向下兼容：旧缓存页面可能仍请求 `/assets/*` 等根路径静态资源，继续兜底提供。
+  if (isRead && pathname.includes(".") && (await serveStatic(req, pathname, res))) return;
+
+  // 向下兼容：旧根路径页面入口（`/`、`/all`、`/voc`、`/specs`、`/admin` 等）302 跳转至 `/rugged-intel<path><query>`。
+  if (isRead && !pathname.startsWith("/assets/") && !pathname.endsWith(".data")) {
+    const decision = resolveRedirect(pathname, search);
+    if (decision) {
+      if (!decision.location) {
+        for (const [k, v] of Object.entries(decision.headers)) res.setHeader(k, v);
+        res.statusCode = decision.status;
+        return res.end(decision.status === 410 ? "Gone" : "Not found");
+      }
+      return sendRedirect(res, decision.status, withBasePath(decision.location), decision.headers);
+    }
+    return sendRedirect(res, 302, `${withBasePath(pathname)}${search}`);
+  }
+
   pageResponse(req, res);
   return ssr(req, res);
 }

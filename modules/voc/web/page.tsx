@@ -1,6 +1,7 @@
 ﻿import { useCallback, useMemo, useState } from "react";
 import { data, Link, useLoaderData } from "react-router";
 import { apiGet } from "../../../apps/web/app/lib/api.server";
+import { stripBasePath, withBasePath } from "../../../apps/web/app/lib/base-path";
 import { PhoneBar } from "../../../apps/web/app/components/shell/PhoneBar";
 import type { Screen } from "../../../apps/web/app/components/shell/screens";
 import { sourceUrl, summarizeReviews, type Match, type Review } from "../analysis";
@@ -240,7 +241,9 @@ export default function VocPage() {
           { brand: b, modelId: m, country: co, channel: ch, granularity: g },
           window.location.search,
         );
-        const nextUrl = `${window.location.pathname}${nextSearch}${window.location.hash}`;
+        // 在子路径模式下显式保持 `/rugged-intel/voc` 前缀，避免筛选同步后丢失子路径。
+        const currentPathname = withBasePath(stripBasePath(window.location.pathname));
+        const nextUrl = `${currentPathname}${nextSearch}${window.location.hash}`;
         window.history.replaceState(null, "", nextUrl);
       }
 
@@ -252,8 +255,8 @@ export default function VocPage() {
         if (co) qParams.set("country", co);
         if (ch) qParams.set("channel", ch);
         const [ovRes, qRes] = await Promise.all([
-          fetch(`/api/voc/overview?${params.toString()}`, { headers: { accept: "application/json" } }),
-          fetch(`/api/voc/questions?${qParams.toString()}`, { headers: { accept: "application/json" } }),
+          fetch(withBasePath(`/api/voc/overview?${params.toString()}`), { headers: { accept: "application/json" } }),
+          fetch(withBasePath(`/api/voc/questions?${qParams.toString()}`), { headers: { accept: "application/json" } }),
         ]);
         if (ovRes.ok) setOverview((await ovRes.json()) as VocOverviewResponse);
         if (qRes.ok) setQuestions((await qRes.json()) as VocQuestionsResponse);
@@ -293,7 +296,7 @@ export default function VocPage() {
       }
 
       try {
-        const res = await fetch(`/api/voc/evidence?${params.toString()}`, { headers: { accept: "application/json" } });
+        const res = await fetch(withBasePath(`/api/voc/evidence?${params.toString()}`), { headers: { accept: "application/json" } });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const json = (await res.json()) as VocEvidenceResponse;
         setDrawerData(json);

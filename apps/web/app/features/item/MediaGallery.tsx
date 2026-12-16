@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { MediaView } from "@aihot/contracts/site";
 import { Lightbox } from "../../components/ui/Lightbox";
 import { Picture } from "../../components/ui/Picture";
+import { withBasePath } from "../../lib/base-path";
 
 /** A round play mark over a video's still. */
 function PlayMark() {
@@ -57,7 +58,7 @@ export function MediaGallery({ media, postUrl }: { media: MediaView[]; postUrl: 
           );
         })}
       </div>
-      <Lightbox images={images.map((m) => ({ src: m.url, alt: m.alt }))} index={open} onIndex={setOpen} onClose={() => setOpen(null)} />
+      <Lightbox images={images.map((m) => ({ src: withBasePath(m.url), alt: m.alt }))} index={open} onIndex={setOpen} onClose={() => setOpen(null)} />
     </>
   );
 }

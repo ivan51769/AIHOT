@@ -7,6 +7,7 @@ import { ITEM_COPY, SITE, withSubject } from "@aihot/site";
 import { linkMentions } from "@aihot/contracts/mentions";
 import { addressRuns } from "@aihot/contracts/addresses";
 import { cachedPage, loadOr404 } from "../lib/api.server";
+import { withBasePath } from "../lib/base-path";
 import { loadFollowups } from "../features/item/followups.server";
 import { pageReuse } from "../lib/page-reuse";
 import { articleLd, breadcrumbLd, pageMeta, siteUrl, titled } from "../lib/seo";
@@ -342,7 +343,7 @@ function ItemView({ item, followups }: Loaded) {
   };
   const copyMarkdown = async () => {
     try {
-      const res = await fetch(`/items/${item.id}/markdown`);
+      const res = await fetch(withBasePath(`/items/${item.id}/markdown`));
       if (!res.ok) throw new Error(String(res.status));
       await copyText(await res.text());
       setToast("Markdown 已复制");

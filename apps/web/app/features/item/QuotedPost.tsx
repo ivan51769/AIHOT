@@ -3,6 +3,7 @@
 import type { QuotedPostView, XPostView } from "@aihot/contracts/site";
 import { shortAddresses } from "@aihot/contracts/addresses";
 import { IconArrowUpRight } from "../../components/icons";
+import { rewriteRootPathsInHtml } from "../../lib/base-path";
 
 function Author({ quoted }: { quoted: Pick<QuotedPostView, "authorName" | "handle"> }) {
   return (
@@ -25,11 +26,11 @@ export function QuotedPost({ quoted, original = false }: { quoted: QuotedPostVie
       <figcaption className="flex flex-wrap items-baseline gap-x-1.5 text-ui-label">
         <Author quoted={quoted} />
       </figcaption>
-      <blockquote className="prose prose-quote mt-2" dangerouslySetInnerHTML={{ __html: zh ?? quoted.html }} />
+      <blockquote className="prose prose-quote mt-2" dangerouslySetInnerHTML={{ __html: rewriteRootPathsInHtml(zh ?? quoted.html) }} />
       {zh && (
         <details className="mt-2 text-ui-label text-ink-4">
           <summary className="cursor-pointer select-none hover:text-ink-3">原文</summary>
-          <div className="prose prose-quote-original mt-1.5" dangerouslySetInnerHTML={{ __html: quoted.html }} />
+          <div className="prose prose-quote-original mt-1.5" dangerouslySetInnerHTML={{ __html: rewriteRootPathsInHtml(quoted.html) }} />
         </details>
       )}
       {quoted.url && (

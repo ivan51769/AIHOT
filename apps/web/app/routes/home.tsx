@@ -5,6 +5,7 @@ import type { Route } from "./+types/home";
 import type { TimelineResponse } from "@aihot/contracts/site";
 import { displayTag } from "@aihot/contracts/taxonomy";
 import { cachedPage, loadOr404 } from "../lib/api.server";
+import { withBasePath } from "../lib/base-path";
 import { pageReuse } from "../lib/page-reuse";
 import { filterParams, hasFeedFilters, itemListLd, listPath, pageMeta, readFilters, siteLd } from "../lib/seo";
 import { hotInNav } from "../components/shell/nav";
@@ -22,7 +23,7 @@ export async function loader({ request }: Route.LoaderArgs) {
   const url = new URL(request.url);
   const q = url.searchParams.get("q");
   // Search lives on /all; keep the parameters so old links still land on results.
-  if (q && q.trim()) throw redirect(`/all${url.search}`);
+  if (q && q.trim()) throw redirect(withBasePath(`/all${url.search}`));
   const filters = readFilters(url.searchParams);
   const upstream = new Headers();
   const data = await loadOr404<TimelineResponse>(listPath("/api/site/timeline", filterParams(filters)), { responseHeaders: upstream, signal: request.signal });

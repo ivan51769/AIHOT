@@ -3,6 +3,7 @@
 // and pictures that are not links open in the viewer, stepping through the body's pictures.
 import { useEffect, useRef, useState } from "react";
 import { Lightbox, type LightboxImage } from "../../components/ui/Lightbox";
+import { rewriteRootPathsInHtml } from "../../lib/base-path";
 import { copyText } from "../../lib/clipboard";
 
 /** Pictures worth enlarging: not inside a link, not tiny icons. */
@@ -150,7 +151,7 @@ export function ArticleBody({ html }: { html: string }) {
   }, [html]);
   return (
     <>
-      <div ref={ref} className="prose" dangerouslySetInnerHTML={{ __html: html }} />
+      <div ref={ref} className="prose" dangerouslySetInnerHTML={{ __html: rewriteRootPathsInHtml(html) }} />
       <Lightbox images={images} index={open} onIndex={setOpen} onClose={() => setOpen(null)} />
     </>
   );

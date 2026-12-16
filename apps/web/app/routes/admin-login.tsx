@@ -6,6 +6,7 @@ import { ADMIN, SITE } from "@aihot/site";
 import { safeReturn, SIGN_IN_HOME } from "@aihot/contracts/admin";
 import { apiGet } from "../lib/api.server";
 import { adminSignedIn } from "../lib/admin.server";
+import { withBasePath } from "../lib/base-path";
 import { Wordmark } from "@aihot/site/brand/Logo.tsx";
 import { buttonClass } from "../components/ui/Controls";
 
@@ -20,7 +21,7 @@ export async function loader({ request }: Route.LoaderArgs) {
   const url = new URL(request.url);
   const target = safeReturn(url.searchParams.get("return") ?? SIGN_IN_HOME);
   // Already signed in: the sign-in page has nothing to offer; go where the visitor was headed.
-  if (await adminSignedIn(request).catch(() => false)) throw redirect(target);
+  if (await adminSignedIn(request).catch(() => false)) throw redirect(withBasePath(target));
   const options = await apiGet<{ password: boolean }>("/api/auth/options", { signal: request.signal }).catch(() => ({ password: true }));
   return { returnTo: target, error: url.searchParams.get("error"), ...options };
 }
@@ -39,7 +40,7 @@ export default function AdminLogin() {
           <Wordmark size={28} className="text-ink" />
           <span className="text-ui-body font-semibold text-ink-3">后台</span>
         </div>
-        <form method="post" action="/api/auth/password" className="card mt-8 p-6">
+        <form method="post" action={withBasePath("/api/auth/password")} className="card mt-8 p-6">
           <input type="hidden" name="return" value={returnTo} />
           <label htmlFor="password" className="block text-ui-label font-medium text-ink-2">
             管理员密码
@@ -63,7 +64,7 @@ export default function AdminLogin() {
           </button>
         </form>
         <p className="mt-6 text-center text-ui-caption text-ink-4">
-          <a href="/" className="hover:text-ink-2">
+          <a href={withBasePath("/")} className="hover:text-ink-2">
             回到 {SITE.name}
           </a>
         </p>

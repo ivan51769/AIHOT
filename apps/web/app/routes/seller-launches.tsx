@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { beijingDate, beijingTime } from "@aihot/contracts/time";
 import { PhoneBar } from "../components/shell/PhoneBar";
 import type { Screen } from "../components/shell/screens";
-import { HUB_ORIGIN, useHubEmbed } from "../lib/local-state";
+import { HUB_ORIGIN, hubTargetOrigin, useHubEmbed } from "../lib/local-state";
 import { pageMeta } from "../lib/seo";
 
 export const handle: Screen = { tab: "seller-launches", name: "卖家上新" };
@@ -300,14 +300,14 @@ export default function SellerLaunches() {
     if (!embedded) return;
     const requestId = crypto.randomUUID();
     const receive = (event: MessageEvent) => {
-      if (event.origin !== HUB_ORIGIN || event.source !== window.parent ||
+      if ((event.origin !== HUB_ORIGIN && event.origin !== window.location.origin) || event.source !== window.parent ||
           event.data?.type !== "rugged-sellers-report" || event.data.requestId !== requestId) return;
       setResult({ report: event.data.report, error: event.data.error });
       clearTimeout(timeout);
     };
     const timeout = window.setTimeout(() => setResult({ error: "周报暂时无法读取，请稍后刷新。" }), 12000);
     window.addEventListener("message", receive);
-    window.parent.postMessage({ type: "rugged-sellers-request", requestId, day }, HUB_ORIGIN);
+    window.parent.postMessage({ type: "rugged-sellers-request", requestId, day }, hubTargetOrigin());
     return () => {
       clearTimeout(timeout);
       window.removeEventListener("message", receive);

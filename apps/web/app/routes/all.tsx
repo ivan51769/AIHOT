@@ -6,6 +6,7 @@ import { displayTag } from "@aihot/contracts/taxonomy";
 import { SEO_TITLES, SITE, subjectAfter } from "@aihot/site";
 import { beijingTime } from "@aihot/contracts/time";
 import { cachedPage, loadOr404 } from "../lib/api.server";
+import { withBasePath } from "../lib/base-path";
 import { pageReuse } from "../lib/page-reuse";
 import { filterParams, hasFeedFilters, itemListLd, listPath, pageMeta, readFilters } from "../lib/seo";
 import { ActiveFilters, CategoryTabs, FeedBar, FilterButton, SearchField } from "../features/feed/Filters";
@@ -33,10 +34,10 @@ export async function loader({ request }: Route.LoaderArgs) {
   const data = await loadOr404<PoolResponse>(
     listPath("/api/site/pool", { ...filterParams(readFilters(url.searchParams)), q, tab, page: page > 1 ? page : null }),
     // The busy page keeps the search, so it can be tried again as it was.
-    { signal: request.signal, busyRedirect: `/all/search-busy${url.search}` },
+    { signal: request.signal, busyRedirect: withBasePath(`/all/search-busy${url.search}`) },
   );
   // Past the last page of what there is: the last page, with the same search and filters.
-  if (data.total > 0 && data.page > data.pageCount) throw redirect(pageHref(url.searchParams, data.pageCount));
+  if (data.total > 0 && data.page > data.pageCount) throw redirect(withBasePath(pageHref(url.searchParams, data.pageCount)));
   return cachedPage(60, { data });
 }
 

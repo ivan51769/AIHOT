@@ -3,6 +3,7 @@
 import { useCallback, useRef, useState } from "react";
 import { useRevalidator, useRouteLoaderData } from "react-router";
 import type { AdminMe } from "@aihot/contracts/admin";
+import { stripBasePath, withBasePath } from "../../lib/base-path";
 import { toast } from "./toast";
 
 /** A command the api refused; the message is its explanation. */
@@ -35,7 +36,7 @@ export function useAdminAction() {
       keys.current.set(label, key);
       setPending(label);
       try {
-        const res = await fetch(path, {
+        const res = await fetch(withBasePath(path), {
           method,
           credentials: "same-origin",
           // A JSON content type with no body is refused, so commands without a body send neither.
@@ -43,7 +44,7 @@ export function useAdminAction() {
           body: body === undefined ? undefined : JSON.stringify(body),
         });
         if (res.status === 401) {
-          window.location.href = `/api/auth/login?return=${encodeURIComponent(window.location.pathname + window.location.search)}`;
+          window.location.href = withBasePath(`/api/auth/login?return=${encodeURIComponent(stripBasePath(window.location.pathname) + window.location.search)}`);
           return null;
         }
         const text = await res.text();

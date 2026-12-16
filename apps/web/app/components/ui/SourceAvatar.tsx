@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { withBasePath, withBasePathInSrcSet } from "../../lib/base-path";
 import { sourceInitial } from "../../lib/format";
 
 /** Round avatar for X accounts (or a source icon); a tinted initial when there is no image. */
@@ -8,8 +9,8 @@ export function SourceAvatar({ id, name, iconUrl, avatarUrl, iconSrcSet, avatarS
   if (src && !failed) {
     return (
       <img
-        src={src}
-        srcSet={avatarUrl ? avatarSrcSet : iconSrcSet}
+        src={withBasePath(src)}
+        srcSet={withBasePathInSrcSet(avatarUrl ? avatarSrcSet : iconSrcSet)}
         sizes={`${size}px`}
         decoding="async"
         alt=""

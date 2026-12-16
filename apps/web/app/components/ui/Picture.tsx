@@ -1,16 +1,19 @@
 import type { ImgHTMLAttributes } from "react";
 import { avifCandidates } from "@aihot/contracts/site";
+import { withBasePath, withBasePathInSrcSet } from "../../lib/base-path";
 
 /**
  * A proxied image whose responsive set is offered as AVIF first; browsers without AVIF load the img's own
  * candidates. The picture lays out as if the img stood alone.
  */
-export function Picture({ srcSet, sizes, ...img }: ImgHTMLAttributes<HTMLImageElement>) {
-  if (!srcSet) return <img sizes={sizes} {...img} />;
+export function Picture({ src, srcSet, sizes, ...img }: ImgHTMLAttributes<HTMLImageElement>) {
+  const resolvedSrc = src ? withBasePath(src) : src;
+  const resolvedSrcSet = withBasePathInSrcSet(srcSet);
+  if (!resolvedSrcSet) return <img src={resolvedSrc} sizes={sizes} {...img} />;
   return (
     <picture className="contents">
-      <source type="image/avif" srcSet={avifCandidates(srcSet)} sizes={sizes} />
-      <img srcSet={srcSet} sizes={sizes} {...img} />
+      <source type="image/avif" srcSet={avifCandidates(resolvedSrcSet)} sizes={sizes} />
+      <img src={resolvedSrc} srcSet={resolvedSrcSet} sizes={sizes} {...img} />
     </picture>
   );
 }

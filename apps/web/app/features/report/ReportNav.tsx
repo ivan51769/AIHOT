@@ -2,6 +2,7 @@
 // (ReportLayout) and recent-issue chips under it, which narrower desktops show above the paper.
 import { IntentLink } from "../../components/ui/IntentLink";
 import { useEffect, useState } from "react";
+import { withBasePath } from "../../lib/base-path";
 import { REPORT_NAMES, type ReportNavigationEntry, type ReportNavigationResponse, type ReportKind } from "@aihot/contracts/site";
 import { PillTabs } from "../../components/ui/Tabs";
 import { IconChevronRight } from "../../components/icons";
@@ -58,7 +59,7 @@ function ArchiveGroup({ g, kind, current, initiallyOpen }: {
   useEffect(() => {
     if (!open || loaded || kind !== "daily" || !g.entries.some((e) => e.title === undefined)) return;
     const controller = new AbortController();
-    fetch(`/api/site/reports/daily/months/${g.id}`, { signal: controller.signal })
+    fetch(withBasePath(`/api/site/reports/daily/months/${g.id}`), { signal: controller.signal })
       .then((r) => r.ok ? r.json() : null)
       .then((data: ReportNavigationResponse | null) => { if (data && !controller.signal.aborted) setLoaded(data.items); })
       .catch(() => {});
@@ -95,7 +96,7 @@ function ArchiveGroup({ g, kind, current, initiallyOpen }: {
           );
         })}
       </ul>}
-      {kind === "daily" && !open && <noscript><a href="/daily/archive">查看完整日报归档</a></noscript>}
+      {kind === "daily" && !open && <noscript><a href={withBasePath("/daily/archive")}>查看完整日报归档</a></noscript>}
     </details>
   );
 }

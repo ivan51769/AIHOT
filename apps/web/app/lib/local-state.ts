@@ -354,8 +354,22 @@ export function watchAppearance(onChange: (change: "theme" | "font") => void): (
 /** Inline script run before paint so the first frame already has the reader's appearance. */
 export const APPEARANCE_BOOT_SCRIPT = `(function(){var f='system';try{f=localStorage.getItem('${KEYS.font}')==='browser'?'browser':'system'}catch(e){}document.documentElement.setAttribute('data-font',f);try{var t=localStorage.getItem('${KEYS.theme}');if(t==='light'||t==='dark'){var c=t==='dark'?'${THEME_COLOR.dark}':'${THEME_COLOR.light}';document.querySelectorAll('meta[name="theme-color"]').forEach(function(m){m.content=c})}else{t=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}document.documentElement.setAttribute('data-theme',t)}catch(e){document.documentElement.setAttribute('data-theme','light')}})();`;
 
-/** The enterprise hub that frames this site; only its messages may change the embedded theme. */
+/** The enterprise hub that frames this site; only its messages (or same-origin parent) may change the embedded theme. */
 export const HUB_ORIGIN = "https://192.168.40.3:8443";
+
+/** 返回当前父窗口的合法 postMessage targetOrigin：生产 8443/8444 指向 HUB_ORIGIN，同源隔离验证时支持 location.origin。 */
+export function hubTargetOrigin(): string {
+  if (typeof window === "undefined") return HUB_ORIGIN;
+  if (window.location.origin === HUB_ORIGIN) return HUB_ORIGIN;
+  try {
+    if (document.referrer && new URL(document.referrer).origin === window.location.origin) {
+      return window.location.origin;
+    }
+  } catch {
+    // referrer 缺失或非法时回落到 HUB_ORIGIN
+  }
+  return HUB_ORIGIN;
+}
 
 /**
  * Inline script run after APPEARANCE_BOOT_SCRIPT: framed by the hub (`?embed=hub&theme=…`, remembered for the
@@ -385,7 +399,7 @@ export const EMBED_BOOT_SCRIPT = `(function () {
     if (theme !== 'light' && theme !== 'dark') theme = sessionStorage.getItem('hub-theme') || root.dataset.theme;
     set(theme, sessionStorage.getItem('hub-palette'));
     window.addEventListener('message', function (event) {
-      if (event.origin !== '${HUB_ORIGIN}' || event.source !== window.parent || event.data?.type !== 'hub-theme') return;
+      if ((event.origin !== '${HUB_ORIGIN}' && event.origin !== location.origin) || event.source !== window.parent || event.data?.type !== 'hub-theme') return;
       set(event.data.theme, event.data.palette);
     });
   } catch (e) {}
@@ -405,7 +419,7 @@ export function tellHubPage(path: string) {
   const url = new URL(path, location.origin);
   url.searchParams.delete("embed");
   url.searchParams.delete("theme");
-  window.parent.postMessage({ type: "rugged-intel-page", path: url.pathname + url.search }, HUB_ORIGIN);
+  window.parent.postMessage({ type: "rugged-intel-page", path: url.pathname + url.search }, hubTargetOrigin());
 }
 
 // changelog red dot

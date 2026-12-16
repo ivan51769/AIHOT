@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useLoaderData } from "react-router";
 import { adminPageGet, GRAY_HEADERS } from "../../../apps/web/app/lib/admin.server";
+import { withBasePath } from "../../../apps/web/app/lib/base-path";
 import { sourceUrl } from "../analysis";
 
 interface ImportOverview {
@@ -74,7 +75,7 @@ export default function VocAdminImportPage() {
     setErrorMsg(null);
     setReceipt(null);
     try {
-      const res = await fetch("/api/admin/voc/import-csv", {
+      const res = await fetch(withBasePath("/api/admin/voc/import-csv"), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -102,7 +103,7 @@ export default function VocAdminImportPage() {
           </p>
         </div>
         <a
-          href="/api/voc/import/template"
+          href={withBasePath("/api/voc/import/template")}
           className="inline-flex min-h-9 items-center rounded-control bg-accent px-3 text-ui-label font-medium text-[var(--accent-contrast)] hover:opacity-90"
         >
           下载标准 CSV 模板

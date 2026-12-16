@@ -1,7 +1,9 @@
 import type { Config } from "@react-router/dev/config";
+import { APP_BASE_PATH } from "./app/lib/base-path.ts";
 
 export default {
   ssr: true,
+  basename: APP_BASE_PATH,
   appDirectory: "app",
   buildDirectory: "build",
   // The whole route manifest ships with the page: no /__manifest?paths=… requests, whose answers are

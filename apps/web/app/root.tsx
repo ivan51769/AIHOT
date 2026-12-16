@@ -18,16 +18,17 @@ import { BackToTop, NavigationProgress } from "./components/shell/Chrome";
 import { buttonClass } from "./components/ui/Controls";
 import { rememberPage, tellHubPage, APPEARANCE_BOOT_SCRIPT, EMBED_BOOT_SCRIPT, useAppearanceSync } from "./lib/local-state";
 import { apiGet } from "./lib/api.server";
+import { withBasePath } from "./lib/base-path";
 import { useHydratedFlag } from "./lib/hydration";
 import { titled } from "./lib/seo";
 import { webModules } from "./site-modules";
 
 export const links: Route.LinksFunction = () => [
-  { rel: "icon", href: "/favicon.ico", sizes: "any" },
-  { rel: "icon", type: "image/png", href: "/icon.png" },
-  { rel: "apple-touch-icon", href: "/apple-icon.png" },
-  { rel: "manifest", href: "/manifest.webmanifest" },
-  { rel: "alternate", type: "application/rss+xml", title: `${SITE.name} — 精选`, href: "/feed.xml" },
+  { rel: "icon", href: withBasePath("/favicon.ico"), sizes: "any" },
+  { rel: "icon", type: "image/png", href: withBasePath("/icon.png") },
+  { rel: "apple-touch-icon", href: withBasePath("/apple-icon.png") },
+  { rel: "manifest", href: withBasePath("/manifest.webmanifest") },
+  { rel: "alternate", type: "application/rss+xml", title: `${SITE.name} — 精选`, href: withBasePath("/feed.xml") },
 ];
 
 /** The release rendering this document: once a newer one is deployed, a render error reloads the page (entry.client). */

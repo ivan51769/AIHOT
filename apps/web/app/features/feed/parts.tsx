@@ -5,6 +5,7 @@ import { IconBookmark } from "../../components/icons";
 import { SourceAvatar } from "../../components/ui/SourceAvatar";
 import { Lightbox } from "../../components/ui/Lightbox";
 import { Picture } from "../../components/ui/Picture";
+import { withBasePath } from "../../lib/base-path";
 import { toggleStar, useIsStarred } from "../../lib/local-state";
 
 /** The source's name, or, for X, avatar + display name + @handle. */
@@ -28,7 +29,7 @@ export function SourceLine({ item, className = "" }: { item: Pick<FeedItemSummar
 export function MediaThumbs({ media, className = "" }: { media: MediaView[]; className?: string }) {
   const [index, setIndex] = useState<number | null>(null);
   const imageItems = media.filter((m) => m.kind === "image");
-  const images = imageItems.map((m) => ({ src: m.fullUrl ?? m.url, alt: m.alt }));
+  const images = imageItems.map((m) => ({ src: withBasePath(m.fullUrl ?? m.url), alt: m.alt }));
   const shown = media.slice(0, 4);
   if (shown.length === 0) return null;
   return (

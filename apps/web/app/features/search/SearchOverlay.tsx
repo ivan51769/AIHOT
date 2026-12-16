@@ -7,6 +7,7 @@ import type { SearchSuggestions } from "@aihot/contracts/site";
 import { IconClose, IconSearch } from "../../components/icons";
 import { topicsInNav } from "../../components/shell/nav";
 import { addRecentSearch, clearRecentSearches, useRecentSearches } from "../../lib/local-state";
+import { withBasePath } from "../../lib/base-path";
 import { useModal } from "../../components/ui/modal";
 import { filterParams, listPath, readFilters } from "../../lib/seo";
 
@@ -42,7 +43,7 @@ let suggestions: Promise<SearchSuggestions> | null = null;
 
 /** Share only an ongoing read; the HTTP cache owns freshness and failed reads can be retried. */
 function loadSuggestions() {
-  suggestions ??= fetch('/api/site/search/suggestions')
+  suggestions ??= fetch(withBasePath('/api/site/search/suggestions'))
     .then(r => { if (!r.ok) throw new Error(String(r.status)); return r.json() as Promise<SearchSuggestions>; })
     .finally(() => { suggestions = null; });
   return suggestions;
