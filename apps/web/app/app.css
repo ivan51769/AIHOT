@@ -374,6 +374,9 @@
 /* Leave space only for the phone tab bar and the safe area. */
 [data-embed="hub"] #main:has([data-specs-page]) { padding-bottom: calc(50px + env(safe-area-inset-bottom)); }
 [data-embed="hub"] [data-specs-page] { padding-bottom: 0; }
+#main:has([data-seller-launches-page]) { padding-bottom: calc(54px + env(safe-area-inset-bottom)); }
+[data-embed="hub"] #main:has([data-seller-launches-page]) { padding-bottom: calc(50px + env(safe-area-inset-bottom)); }
+[data-seller-launches-page] { padding-bottom: 0; }
 .spec-toolbar > :is(button, select) {
   min-width: 0;
   min-height: 34px;
@@ -387,6 +390,8 @@
 .spec-review { padding: 0; }
 @media (min-width: 700px) {
   [data-embed="hub"] #main:has([data-specs-page]) { padding-bottom: 0; }
+  #main:has([data-seller-launches-page]) { padding-top: 8px; padding-bottom: 6px; }
+  [data-embed="hub"] #main:has([data-seller-launches-page]) { padding-top: 8px; padding-bottom: 4px; }
   .spec-model { min-width: 156px; max-width: 220px; }
 }
 @media (max-width: 699px) {
