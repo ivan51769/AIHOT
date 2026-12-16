@@ -15,7 +15,7 @@ export function VocReportsSection({ reports }: { reports: readonly StoredVocRepo
   const current = reports.find((r) => r.periodType === period) ?? reports[0] ?? null;
 
   return (
-    <section data-voc-reports className="card p-4">
+    <section data-voc-reports className="voc-lg-card p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-ui-body font-semibold text-ink">
@@ -25,18 +25,16 @@ export function VocReportsSection({ reports }: { reports: readonly StoredVocRepo
             包含 6 问核心结论、异常差评预警、五品牌竞品动态与可点击原评链接（低样本周期自动克制措辞；飞书推送默认关闭）
           </p>
         </div>
-        <div role="tablist" aria-label="切换 VoC 报告周期" className="inline-flex rounded-control border border-line bg-surface-2 p-0.5 text-ui-caption">
+        <div role="tablist" aria-label="切换 VoC 报告周期" className="voc-lg-segmented">
           {PERIOD_TABS.map((tab) => (
             <button
               key={tab.key}
               type="button"
               role="tab"
               aria-selected={period === tab.key}
+              data-active={period === tab.key ? "true" : "false"}
               onClick={() => setPeriod(tab.key)}
-              className={
-                "whitespace-nowrap rounded-mark px-2.5 py-1 font-medium transition-colors " +
-                (period === tab.key ? "bg-accent text-[var(--accent-contrast)]" : "text-ink-3 hover:text-ink")
-              }
+              className="voc-lg-seg-btn"
             >
               {tab.label}
             </button>
@@ -47,7 +45,7 @@ export function VocReportsSection({ reports }: { reports: readonly StoredVocRepo
       {!current ? (
         <p className="py-6 text-center text-ui-body-sm text-ink-3">暂无已生成的 VoC 周期报告。</p>
       ) : (
-        <div className="space-y-3 rounded-card border border-line bg-surface-2 p-4 text-ui-body-sm">
+        <div className="voc-lg-subpanel space-y-3 p-4 text-ui-body-sm">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-soft pb-2">
             <h3 className="text-ui-body font-semibold text-ink">{current.title}</h3>
             <span className="text-ui-caption text-ink-3">

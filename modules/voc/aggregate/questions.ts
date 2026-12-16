@@ -1,6 +1,16 @@
 import type { Db } from "@aihot/backend/db";
 import { VOC_BRAND_LABELS, type VocBrand } from "../catalog.ts";
+import {
+  aggregateActionDirections,
+  aggregateModelBreakdown,
+  type ActionDirectionItem,
+  type DirectionEvidenceInput,
+  type ModelBreakdownChip,
+  type ModelEvidenceRow,
+} from "../extract/directions.ts";
 import { canonicalizeTopic } from "../extract/topics.ts";
+
+export type { ActionDirectionItem, ModelBreakdownChip };
 
 /** 无需重调模型，将历史已落库的 voc_feedback_tags 本地重归并到受控主题键与标准中文主题名 */
 export async function recanonicalizeExistingTags(db: Db): Promise<{ scanned: number; updated: number }> {
@@ -51,6 +61,8 @@ export interface Q1AspectItem {
   lowSample: boolean;
   sampleQuote: string;
   sampleSummaryZh?: string | null;
+  models: ModelBreakdownChip[];
+  directions: ActionDirectionItem[];
 }
 
 export interface Q2NextGenItem {
@@ -66,6 +78,8 @@ export interface Q2NextGenItem {
   lowSample: boolean;
   sampleQuote: string;
   sampleSummaryZh?: string | null;
+  models: ModelBreakdownChip[];
+  directions: ActionDirectionItem[];
 }
 
 export interface Q3JourneyItem {
@@ -77,6 +91,9 @@ export interface Q3JourneyItem {
   pct: number;
   lowSample: boolean;
   expectationGap: boolean;
+  sampleSummaryZh?: string | null;
+  models: ModelBreakdownChip[];
+  directions: ActionDirectionItem[];
 }
 
 export interface Q4RecurrenceItem {
@@ -92,6 +109,9 @@ export interface Q4RecurrenceItem {
   platforms: string[];
   recurrenceIndex: number;
   lowSample: boolean;
+  sampleSummaryZh?: string | null;
+  models: ModelBreakdownChip[];
+  directions: ActionDirectionItem[];
 }
 
 export interface Q5GapRow {
@@ -111,6 +131,9 @@ export interface Q5GapRow {
   ownPositiveCount: number;
   ownNegativeCount: number;
   sampleQuote: string;
+  sampleSummaryZh?: string | null;
+  models: ModelBreakdownChip[];
+  directions: ActionDirectionItem[];
 }
 
 export interface Q6PillarCard {
@@ -280,7 +303,7 @@ export async function queryVocQuestions(db: Db, q: VocQuestionsQuery): Promise<V
   const ownBrands: VocBrand[] =
     q.brand === "ulefone" || q.brand === "rugone" ? [q.brand] : ["ulefone", "rugone"];
 
-  const [[counts], q1Rows, q2Rows, q3PreRows, q3PostRows, q4Rows, q5CompRows, q5OwnRows, q6Rows] = await Promise.all([
+  const [[counts], q1Rows, q2Rows, q3PreRows, q3PostRows, q4Rows, q5CompRows, q5OwnRows, q6Rows, detailRows] = await Promise.all([
     db<{
       own_cnt: number;
       all_cnt: number;
@@ -539,7 +562,91 @@ export async function queryVocQuestions(db: Db, q: VocQuestionsQuery): Promise<V
         AND (${q.channel ?? null}::text IS NULL OR r.channel_category = ${q.channel ?? null}::text)
       GROUP BY t.action_or_pillar
     `,
+    // 明细证据查询：一次性为 Q1–Q5 主题卡片计算真实具体机型胶囊与明确调整方向（绝不编造）
+    db<{
+      feedback_id: string;
+      tag_type: string;
+      action_or_pillar: string | null;
+      issue_key: string;
+      polarity: "positive" | "negative" | "neutral" | null;
+      evidence_quote: string | null;
+      brand: VocBrand;
+      model_id: string | null;
+      model_name: string | null;
+      journey_stage: string | null;
+      summary_zh: string | null;
+      country_code: string;
+      channel_category: string;
+    }[]>`
+      SELECT
+        t.feedback_id,
+        t.tag_type,
+        t.action_or_pillar,
+        t.issue_key,
+        t.polarity,
+        t.evidence_quote,
+        r.brand,
+        r.model_id,
+        c.model_name,
+        a.journey_stage,
+        a.summary_zh,
+        r.country_code,
+        r.channel_category
+      FROM voc_feedback_tags t
+      JOIN voc_feedback_raw r ON r.id = t.feedback_id
+      LEFT JOIN voc_model_catalog c ON c.id = r.model_id
+      LEFT JOIN voc_feedback_analysis a ON a.feedback_id = r.id
+      WHERE t.tag_type IN ('aspect', 'next_gen', 'competitor_gap')
+        AND r.attribution_level IN ('model_exact', 'brand_only')
+        AND r.brand IS NOT NULL
+        AND COALESCE(r.raw_meta_json->>'contentOrigin', 'ugc') = 'ugc'
+        AND (${q.from ?? null}::date IS NULL OR t.published_date >= ${q.from ?? null}::date)
+        AND (${q.to ?? null}::date IS NULL OR t.published_date <= ${q.to ?? null}::date)
+        AND (${q.modelId ?? null}::text IS NULL OR r.model_id = ${q.modelId ?? null}::text)
+        AND (${q.country ?? null}::text IS NULL OR r.country_code = ${q.country ?? null}::text)
+        AND (${q.channel ?? null}::text IS NULL OR r.channel_category = ${q.channel ?? null}::text)
+    `,
   ]);
+
+  const ownBrandSet = new Set<VocBrand>(ownBrands);
+  const compBrandSet = new Set<VocBrand>(["blackview", "oukitel", "doogee"]);
+
+  const buildBreakdown = (
+    filtered: readonly (typeof detailRows)[number][],
+    topicKey: string,
+  ): {
+    models: ModelBreakdownChip[];
+    directions: ActionDirectionItem[];
+    sampleSummaryZh: string | null;
+  } => {
+    const modelInput: ModelEvidenceRow[] = filtered.map((d) => ({
+      feedbackId: d.feedback_id,
+      brand: d.brand,
+      brandLabel: VOC_BRAND_LABELS[d.brand] ?? d.brand,
+      modelId: d.model_id,
+      modelName: d.model_name,
+    }));
+    const dirInput: DirectionEvidenceInput[] = filtered.map((d) => ({
+      topicKey,
+      polarity: d.polarity,
+      action:
+        d.action_or_pillar === "add" ||
+        d.action_or_pillar === "remove" ||
+        d.action_or_pillar === "improve" ||
+        d.action_or_pillar === "gap"
+          ? d.action_or_pillar
+          : null,
+      quote: d.evidence_quote,
+      summaryZh: d.summary_zh,
+    }));
+    const firstSummary =
+      filtered.find((d) => d.summary_zh && d.summary_zh.trim().length > 0)?.summary_zh?.trim() ?? null;
+    return {
+      models: aggregateModelBreakdown(modelInput),
+      directions: aggregateActionDirections(dirInput),
+      sampleSummaryZh: firstSummary,
+    };
+  };
 
   const ownDenom = counts?.own_cnt ?? 0;
   const allDenom = counts?.all_cnt ?? 0;
@@ -549,103 +656,172 @@ export async function queryVocQuestions(db: Db, q: VocQuestionsQuery): Promise<V
   const pros: Q1AspectItem[] = q1Rows
     .filter((r) => r.polarity === "positive")
     .slice(0, 10)
-    .map((r) => ({
-      issueKey: r.issue_key,
-      dimension: r.dimension,
-      labelZh: r.label_zh,
-      polarity: "positive",
-      count: r.cnt,
-      denominator: ownDenom,
-      pct: pct(r.cnt, ownDenom),
-      lowSample: ownDenom < 10 || r.cnt < 10,
-      sampleQuote: selectRepresentativeQuote(r.sample_quotes ?? []),
-      sampleSummaryZh: (r.sample_summaries_zh ?? []).find((s) => s && s.trim().length > 0)?.trim() ?? null,
-    }));
+    .map((r) => {
+      const matched = detailRows.filter(
+        (d) => d.tag_type === "aspect" && d.polarity === "positive" && d.issue_key === r.issue_key && ownBrandSet.has(d.brand),
+      );
+      const bd = buildBreakdown(matched, r.issue_key);
+      return {
+        issueKey: r.issue_key,
+        dimension: r.dimension,
+        labelZh: r.label_zh,
+        polarity: "positive",
+        count: r.cnt,
+        denominator: ownDenom,
+        pct: pct(r.cnt, ownDenom),
+        lowSample: ownDenom < 10 || r.cnt < 10,
+        sampleQuote: selectRepresentativeQuote(r.sample_quotes ?? []),
+        sampleSummaryZh: (r.sample_summaries_zh ?? []).find((s) => s && s.trim().length > 0)?.trim() ?? bd.sampleSummaryZh,
+        models: bd.models,
+        directions: bd.directions,
+      };
+    });
 
   const cons: Q1AspectItem[] = q1Rows
     .filter((r) => r.polarity === "negative")
     .slice(0, 10)
-    .map((r) => ({
-      issueKey: r.issue_key,
-      dimension: r.dimension,
-      labelZh: r.label_zh,
-      polarity: "negative",
-      count: r.cnt,
-      denominator: ownDenom,
-      pct: pct(r.cnt, ownDenom),
-      lowSample: ownDenom < 10 || r.cnt < 10,
-      sampleQuote: selectRepresentativeQuote(r.sample_quotes ?? []),
-      sampleSummaryZh: (r.sample_summaries_zh ?? []).find((s) => s && s.trim().length > 0)?.trim() ?? null,
-    }));
+    .map((r) => {
+      const matched = detailRows.filter(
+        (d) => d.tag_type === "aspect" && d.polarity === "negative" && d.issue_key === r.issue_key && ownBrandSet.has(d.brand),
+      );
+      const bd = buildBreakdown(matched, r.issue_key);
+      return {
+        issueKey: r.issue_key,
+        dimension: r.dimension,
+        labelZh: r.label_zh,
+        polarity: "negative",
+        count: r.cnt,
+        denominator: ownDenom,
+        pct: pct(r.cnt, ownDenom),
+        lowSample: ownDenom < 10 || r.cnt < 10,
+        sampleQuote: selectRepresentativeQuote(r.sample_quotes ?? []),
+        sampleSummaryZh: (r.sample_summaries_zh ?? []).find((s) => s && s.trim().length > 0)?.trim() ?? bd.sampleSummaryZh,
+        models: bd.models,
+        directions: bd.directions,
+      };
+    });
 
   const mapQ2 = (action: "add" | "remove" | "improve"): Q2NextGenItem[] =>
     q2Rows
       .filter((r) => r.action === action)
       .slice(0, 10)
-      .map((r) => ({
-        action,
-        featureKey: r.feature_key,
-        featureZh: r.feature_zh,
-        count: r.cnt,
-        denominator: allDenom,
-        pct: pct(r.cnt, allDenom),
-        postPurchaseCount: r.post_cnt,
-        prePurchaseCount: r.pre_cnt,
-        modelCount: r.model_cnt,
-        lowSample: allDenom < 10 || r.cnt < 10,
-        sampleQuote: selectRepresentativeQuote(r.sample_quotes ?? []),
-      }));
+      .map((r) => {
+        const matched = detailRows.filter(
+          (d) =>
+            d.tag_type === "next_gen" &&
+            d.action_or_pillar === action &&
+            d.issue_key === r.feature_key &&
+            (!q.brand || d.brand === q.brand),
+        );
+        const bd = buildBreakdown(matched, r.feature_key);
+        return {
+          action,
+          featureKey: r.feature_key,
+          featureZh: r.feature_zh,
+          count: r.cnt,
+          denominator: allDenom,
+          pct: pct(r.cnt, allDenom),
+          postPurchaseCount: r.post_cnt,
+          prePurchaseCount: r.pre_cnt,
+          modelCount: r.model_cnt,
+          lowSample: allDenom < 10 || r.cnt < 10,
+          sampleQuote: selectRepresentativeQuote(r.sample_quotes ?? []),
+          sampleSummaryZh: bd.sampleSummaryZh,
+          models: bd.models,
+          directions: bd.directions,
+        };
+      });
 
   const preCountByKey = new Map(q3PreRows.map((r) => [r.issue_key, r.cnt]));
   const postCountByKey = new Map(q3PostRows.map((r) => [r.issue_key, r.cnt]));
 
-  const prePurchaseFocus: Q3JourneyItem[] = q3PreRows.map((r) => ({
-    issueKey: r.issue_key,
-    dimension: r.dimension,
-    labelZh: r.label_zh,
-    count: r.cnt,
-    denominator: preDenom,
-    pct: pct(r.cnt, preDenom),
-    lowSample: preDenom < 10 || r.cnt < 10,
-    expectationGap: isExpectationGap({
-      preCount: r.cnt,
-      preDenom,
-      postCount: postCountByKey.get(r.issue_key) ?? 0,
-      postDenom,
-    }),
-  }));
-
-  const postPurchasePain: Q3JourneyItem[] = q3PostRows.map((r) => ({
-    issueKey: r.issue_key,
-    dimension: r.dimension,
-    labelZh: r.label_zh,
-    count: r.cnt,
-    denominator: postDenom,
-    pct: pct(r.cnt, postDenom),
-    lowSample: postDenom < 10 || r.cnt < 10,
-    expectationGap: isExpectationGap({
-      preCount: preCountByKey.get(r.issue_key) ?? 0,
-      preDenom,
-      postCount: r.cnt,
-      postDenom,
-    }),
-  }));
-
-  const q4Items: Q4RecurrenceItem[] = q4Rows
-    .map((r) => ({
+  const prePurchaseFocus: Q3JourneyItem[] = q3PreRows.map((r) => {
+    const matched = detailRows.filter(
+      (d) =>
+        d.tag_type === "aspect" &&
+        d.journey_stage === "pre_purchase" &&
+        d.issue_key === r.issue_key &&
+        (!q.brand || d.brand === q.brand),
+    );
+    const bd = buildBreakdown(matched, r.issue_key);
+    return {
       issueKey: r.issue_key,
       dimension: r.dimension,
       labelZh: r.label_zh,
       count: r.cnt,
-      denominator: allDenom,
-      pct: pct(r.cnt, allDenom),
-      countryCount: r.country_cnt,
-      platformCount: r.platform_cnt,
-      countries: (r.countries ?? []).sort(),
-      platforms: (r.platforms ?? []).sort(),
-      recurrenceIndex: Number((r.country_cnt * r.platform_cnt * Math.log2(1 + r.cnt)).toFixed(2)),
-      lowSample: r.cnt < 10,
-    }))
+      denominator: preDenom,
+      pct: pct(r.cnt, preDenom),
+      lowSample: preDenom < 10 || r.cnt < 10,
+      expectationGap: isExpectationGap({
+        preCount: r.cnt,
+        preDenom,
+        postCount: postCountByKey.get(r.issue_key) ?? 0,
+        postDenom,
+      }),
+      sampleSummaryZh: bd.sampleSummaryZh,
+      models: bd.models,
+      directions: bd.directions,
+    };
+  });
+
+  const postPurchasePain: Q3JourneyItem[] = q3PostRows.map((r) => {
+    const matched = detailRows.filter(
+      (d) =>
+        d.tag_type === "aspect" &&
+        d.polarity === "negative" &&
+        d.journey_stage === "post_purchase" &&
+        d.issue_key === r.issue_key &&
+        (!q.brand || d.brand === q.brand),
+    );
+    const bd = buildBreakdown(matched, r.issue_key);
+    return {
+      issueKey: r.issue_key,
+      dimension: r.dimension,
+      labelZh: r.label_zh,
+      count: r.cnt,
+      denominator: postDenom,
+      pct: pct(r.cnt, postDenom),
+      lowSample: postDenom < 10 || r.cnt < 10,
+      expectationGap: isExpectationGap({
+        preCount: preCountByKey.get(r.issue_key) ?? 0,
+        preDenom,
+        postCount: r.cnt,
+        postDenom,
+      }),
+      sampleSummaryZh: bd.sampleSummaryZh,
+      models: bd.models,
+      directions: bd.directions,
+    };
+  });
+
+  const q4Items: Q4RecurrenceItem[] = q4Rows
+    .map((r) => {
+      const matched = detailRows.filter(
+        (d) =>
+          d.tag_type === "aspect" &&
+          d.polarity === "negative" &&
+          d.issue_key === r.issue_key &&
+          (!q.brand || d.brand === q.brand),
+      );
+      const bd = buildBreakdown(matched, r.issue_key);
+      return {
+        issueKey: r.issue_key,
+        dimension: r.dimension,
+        labelZh: r.label_zh,
+        count: r.cnt,
+        denominator: allDenom,
+        pct: pct(r.cnt, allDenom),
+        countryCount: r.country_cnt,
+        platformCount: r.platform_cnt,
+        countries: (r.countries ?? []).sort(),
+        platforms: (r.platforms ?? []).sort(),
+        recurrenceIndex: Number((r.country_cnt * r.platform_cnt * Math.log2(1 + r.cnt)).toFixed(2)),
+        lowSample: r.cnt < 10,
+        sampleSummaryZh: bd.sampleSummaryZh,
+        models: bd.models,
+        directions: bd.directions,
+      };
+    })
     .sort((a, b) => b.recurrenceIndex - a.recurrenceIndex);
 
   const compDenom = Math.max(0, allDenom - ownDenom);
@@ -665,6 +841,15 @@ export async function queryVocQuestions(db: Db, q: VocQuestionsQuery): Promise<V
             : r.total_cnt >= 3 || brandSpread >= 2
               ? "P1"
               : "P2";
+        const matched = detailRows.filter(
+          (d) =>
+            compBrandSet.has(d.brand) &&
+            d.issue_key === r.topic_key &&
+            (d.tag_type === "competitor_gap" ||
+              d.tag_type === "next_gen" ||
+              (d.tag_type === "aspect" && d.polarity === "positive")),
+        );
+        const bd = buildBreakdown(matched, r.topic_key);
         return {
           topicKey: r.topic_key,
           labelZh: r.label_zh,
@@ -682,6 +867,9 @@ export async function queryVocQuestions(db: Db, q: VocQuestionsQuery): Promise<V
           ownPositiveCount: ownPos,
           ownNegativeCount: ownNeg,
           sampleQuote: selectRepresentativeQuote(r.sample_quotes ?? []),
+          sampleSummaryZh: bd.sampleSummaryZh,
+          models: bd.models,
+          directions: bd.directions,
         };
       })
       .filter((item) => item.ownPositiveCount <= item.totalCompetitorMentions),

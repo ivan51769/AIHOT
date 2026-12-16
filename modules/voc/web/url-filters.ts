@@ -40,12 +40,14 @@ export function parseGranularityParam(raw: string | null | undefined): VocGranul
   const v = (raw ?? "").trim().toLowerCase();
   if (v === "week" || v === "weeks") return "week";
   if (v === "month" || v === "months") return "month";
+  if (v === "year" || v === "years") return "year";
   return "day";
 }
 
 function serializeGranularityParam(g: VocGranularity): string {
   if (g === "week") return "weeks";
   if (g === "month") return "months";
+  if (g === "year") return "years";
   return "days";
 }
 

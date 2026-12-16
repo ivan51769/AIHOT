@@ -1,7 +1,7 @@
 import type { Db } from "@aihot/backend/db";
 import { VOC_BRANDS, VOC_BRAND_LABELS, type VocBrand } from "../catalog.ts";
 
-export type VocGranularity = "day" | "week" | "month";
+export type VocGranularity = "day" | "week" | "month" | "year";
 
 export interface VocOverviewQuery {
   from?: string;
@@ -151,7 +151,8 @@ function isoDate(d: Date | string): string {
   return d.toISOString().slice(0, 10);
 }
 
-function bucketOf(dateStr: string, granularity: VocGranularity): string {
+export function bucketOf(dateStr: string, granularity: VocGranularity): string {
+  if (granularity === "year") return dateStr.slice(0, 4);
   if (granularity === "month") return dateStr.slice(0, 7);
   if (granularity === "week") {
     const d = new Date(`${dateStr}T00:00:00Z`);
@@ -163,7 +164,13 @@ function bucketOf(dateStr: string, granularity: VocGranularity): string {
   return dateStr;
 }
 
-function bucketRangeUtc(bucketDate: string, granularity: VocGranularity): { start: string; end: string } | null {
+export function bucketRangeUtc(bucketDate: string, granularity: VocGranularity): { start: string; end: string } | null {
+  if (granularity === "year" && /^\d{4}$/.test(bucketDate)) {
+    const y = Number(bucketDate);
+    const start = new Date(Date.UTC(y, 0, 1));
+    const end = new Date(Date.UTC(y + 1, 0, 1));
+    return { start: start.toISOString(), end: end.toISOString() };
+  }
   if (granularity === "month" && /^\d{4}-\d{2}$/.test(bucketDate)) {
     const [y, m] = bucketDate.split("-").map(Number);
     const start = new Date(Date.UTC(y!, m! - 1, 1));
@@ -202,7 +209,8 @@ interface DailyMetricRow {
  * 所有聚合在单次宽表扫描内完成，首屏接口稳定在百毫秒内（< 500ms）。
  */
 export async function queryVocOverview(db: Db, q: VocOverviewQuery): Promise<VocOverviewResponse> {
-  const granularity: VocGranularity = q.granularity === "week" || q.granularity === "month" ? q.granularity : "day";
+  const granularity: VocGranularity =
+    q.granularity === "week" || q.granularity === "month" || q.granularity === "year" ? q.granularity : "day";
   const activeBrands = q.brands && q.brands.length > 0 ? q.brands : [...VOC_BRANDS];
 
   const [rows, pendingRow, demoRow, officialRow, modelRows, facetRows] = await Promise.all([
@@ -501,6 +509,8 @@ export async function queryVocEvidence(db: Db, q: VocEvidenceQuery): Promise<Voc
 
   const fromTs = range?.start ?? (q.from ? `${q.from}T00:00:00Z` : null);
   const toTs = range?.end ?? (q.to ? `${q.to}T23:59:59.999Z` : null);
+  const filterBrandOnly = q.modelId === "__brand_only__";
+  const exactModelId = filterBrandOnly ? null : (q.modelId ?? null);
 
   const [countRows, rows] = await Promise.all([
     db<{ total: number }[]>`
@@ -510,7 +520,8 @@ export async function queryVocEvidence(db: Db, q: VocEvidenceQuery): Promise<Voc
       WHERE r.attribution_level IN ('model_exact', 'brand_only')
         AND COALESCE(r.raw_meta_json->>'contentOrigin', 'ugc') <> 'brand_official'
         AND (${q.brand ?? null}::text IS NULL OR r.brand = ${q.brand ?? null}::text)
-        AND (${q.modelId ?? null}::text IS NULL OR r.model_id = ${q.modelId ?? null}::text)
+        AND (${filterBrandOnly}::boolean = FALSE OR r.model_id IS NULL)
+        AND (${exactModelId}::text IS NULL OR r.model_id = ${exactModelId}::text)
         AND (${q.country ?? null}::text IS NULL OR r.country_code = ${q.country ?? null}::text)
         AND (${q.channel ?? null}::text IS NULL OR r.channel_category = ${q.channel ?? null}::text)
         AND (${q.mediaGroup ?? null}::text IS NULL OR r.media_group = ${q.mediaGroup ?? null}::text)
@@ -570,7 +581,8 @@ export async function queryVocEvidence(db: Db, q: VocEvidenceQuery): Promise<Voc
       WHERE r.attribution_level IN ('model_exact', 'brand_only')
         AND COALESCE(r.raw_meta_json->>'contentOrigin', 'ugc') <> 'brand_official'
         AND (${q.brand ?? null}::text IS NULL OR r.brand = ${q.brand ?? null}::text)
-        AND (${q.modelId ?? null}::text IS NULL OR r.model_id = ${q.modelId ?? null}::text)
+        AND (${filterBrandOnly}::boolean = FALSE OR r.model_id IS NULL)
+        AND (${exactModelId}::text IS NULL OR r.model_id = ${exactModelId}::text)
         AND (${q.country ?? null}::text IS NULL OR r.country_code = ${q.country ?? null}::text)
         AND (${q.channel ?? null}::text IS NULL OR r.channel_category = ${q.channel ?? null}::text)
         AND (${q.mediaGroup ?? null}::text IS NULL OR r.media_group = ${q.mediaGroup ?? null}::text)

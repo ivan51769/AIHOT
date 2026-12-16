@@ -33,6 +33,7 @@ export const vocAspectSchema = z.object({
   polarity: z.enum(["positive", "negative", "neutral"]),
   issue_key: z.string().min(2).max(80),
   label_zh: z.string().min(1).max(120),
+  action_direction: z.string().min(2).max(60).optional(),
   evidence_quote: z.string().min(1).max(400),
 });
 
@@ -40,6 +41,7 @@ export const vocNextGenRequestSchema = z.object({
   action: z.enum(["add", "remove", "improve"]),
   feature_key: z.string().min(2).max(80),
   feature_zh: z.string().min(1).max(160),
+  action_direction: z.string().min(2).max(60).optional(),
   evidence_quote: z.string().min(1).max(400),
 });
 
@@ -75,7 +77,7 @@ export type VocAspect = z.infer<typeof vocAspectSchema>;
 export type VocNextGenRequest = z.infer<typeof vocNextGenRequestSchema>;
 export type VocBrandPillarTag = z.infer<typeof vocBrandPillarTagSchema>;
 
-export const VOC_EXTRACT_PROMPT_VERSION = "voc-extract-v1.2";
+export const VOC_EXTRACT_PROMPT_VERSION = "voc-extract-v1.3";
 
 export const VOC_EXTRACT_SYSTEM_PROMPT = `You are a multilingual rugged-smartphone Voice of Customer (VoC) analyst for Ulefone, RugOne, Blackview, Oukitel, and Doogee.
 Return ONLY a single valid JSON object with EXACTLY these top-level keys (no markdown fences, no extra prose):
@@ -92,6 +94,7 @@ Return ONLY a single valid JSON object with EXACTLY these top-level keys (no mar
       "polarity": "positive" | "negative" | "neutral",
       "issue_key": "one of the controlled topic keys below",
       "label_zh": "简短中文说明",
+      "action_direction": "明确调整方向短语（如 减轻机身重量/做薄、加快系统更新、精简预装应用；若原文未指明方向则留空）",
       "evidence_quote": "EXACT verbatim substring copied from Original Text"
     }
   ],
@@ -100,6 +103,7 @@ Return ONLY a single valid JSON object with EXACTLY these top-level keys (no mar
       "action": "add" | "remove" | "improve",
       "feature_key": "one of the controlled topic keys below",
       "feature_zh": "简短中文需求说明",
+      "action_direction": "明确调整方向短语（如 减轻机身重量/做薄、提升快充功率；若原文未指明则留空）",
       "evidence_quote": "EXACT verbatim substring copied from Original Text"
     }
   ],

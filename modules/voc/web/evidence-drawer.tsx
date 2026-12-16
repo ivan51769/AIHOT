@@ -5,6 +5,7 @@ import {
   channelDisplayLabel,
   contentOriginLabel,
   formatCompactNumber,
+  formatShanghaiDateTime,
   reachBasisLabel,
   sentimentLabel,
   type DrilldownFilter,
@@ -38,14 +39,14 @@ export function EvidenceDrawer({ open, filter, loading, error, data, onClose }: 
       aria-modal="true"
       aria-label="原评证据抽屉"
       data-voc-evidence-drawer
-      className="fixed inset-0 z-50 flex justify-end bg-black/45"
+      className="voc-lg-drawer-backdrop fixed inset-0 z-50 flex justify-end"
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
-      <div className="flex h-full w-full max-w-2xl flex-col border-l border-line bg-surface text-ink shadow-xl">
-        <div className="flex items-start justify-between gap-3 border-b border-line px-4 py-3">
+      <div className="voc-lg-drawer flex h-full w-full max-w-2xl flex-col text-ink">
+        <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
           <div className="min-w-0">
             <h2 className="text-ui-body-lg font-semibold leading-snug text-ink">{filter.title}</h2>
-            <p className="mt-0.5 text-ui-caption text-ink-3">
+            <p className="mt-0.5 text-ui-caption text-ink-3 tabular-nums">
               {data ? `共 ${data.total} 条真实原评证据` : "正在加载原评证据..."}
               {data?.lowSample && data.total > 0 ? " · 样本量 < 10，仅供参考，不出趋势结论" : ""}
             </p>
@@ -53,13 +54,13 @@ export function EvidenceDrawer({ open, filter, loading, error, data, onClose }: 
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex min-h-9 shrink-0 items-center rounded-control border border-line bg-surface-2 px-3 text-ui-label text-ink-2 hover:border-line-strong hover:text-ink"
+            className="voc-lg-chip min-h-9 shrink-0 !px-3.5 !text-ui-label font-medium text-ink"
           >
-            关闭
+            关闭 (Esc)
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-4 py-3">
+        <div className="flex-1 overflow-y-auto px-5 py-4">
           {loading && <p className="py-8 text-center text-ui-body-sm text-ink-3">正在拉取原评证据...</p>}
           {error && <p className="rounded-control border border-[var(--voc-neg)]/40 bg-surface-2 p-3 text-ui-body-sm text-[var(--voc-neg)]">{error}</p>}
           {!loading && !error && data && data.items.length === 0 && (
@@ -70,26 +71,30 @@ export function EvidenceDrawer({ open, filter, loading, error, data, onClose }: 
               {data.items.map((item) => {
                 const safeLink = sourceUrl(item.sourceUrl);
                 return (
-                  <li key={item.id} className="rounded-card border border-line bg-surface-2 p-3 text-ui-body-sm">
+                  <li key={item.id} className="voc-lg-topic-card p-3.5 text-ui-body-sm">
                     <div className="flex flex-wrap items-center gap-1.5 text-ui-caption">
-                      <span className="rounded-mark bg-accent-soft px-2 py-0.5 font-semibold text-accent-ink">{item.brandLabel}</span>
-                      {item.modelName && (
-                        <span className="rounded-mark border border-line bg-surface px-2 py-0.5 text-ink-2">
+                      <span className="rounded-full bg-accent-soft px-2.5 py-0.5 font-semibold text-accent-ink">{item.brandLabel}</span>
+                      {item.modelName ? (
+                        <span className="rounded-full border border-line bg-surface px-2.5 py-0.5 font-medium text-ink">
                           {item.modelName}
                         </span>
+                      ) : (
+                        <span className="rounded-full border border-line bg-surface px-2.5 py-0.5 text-ink-3">
+                          品牌泛指 ({item.brandLabel})
+                        </span>
                       )}
-                      <span className="rounded-mark border border-line bg-surface px-2 py-0.5 text-ink-3">
+                      <span className="rounded-full border border-line bg-surface px-2 py-0.5 text-ink-3">
                         {attributionLevelLabel(item.attributionLevel)}
                       </span>
-                      <span className="rounded-mark border border-line bg-surface px-2 py-0.5 text-ink-3">
+                      <span className="rounded-full border border-line bg-surface px-2 py-0.5 text-ink-3">
                         {contentOriginLabel(item.contentOrigin)}
                       </span>
-                      <span className="rounded-mark border border-line bg-surface px-2 py-0.5 text-ink-3">
+                      <span className="rounded-full border border-line bg-surface px-2 py-0.5 text-ink-3">
                         {channelDisplayLabel(item.platform)}
                       </span>
-                      <span className="rounded-mark border border-line bg-surface px-2 py-0.5 text-ink-3">{item.countryCode} / {item.originalLang}</span>
+                      <span className="rounded-full border border-line bg-surface px-2 py-0.5 text-ink-3">{item.countryCode} / {item.originalLang}</span>
                       <span
-                        className="rounded-mark px-2 py-0.5 font-medium"
+                        className="rounded-full px-2.5 py-0.5 font-medium"
                         style={{
                           backgroundColor: "var(--bg-muted)",
                           color:
@@ -102,12 +107,12 @@ export function EvidenceDrawer({ open, filter, loading, error, data, onClose }: 
                       >
                         {sentimentLabel(item.sentiment, true)}
                       </span>
-                      <span className="ml-auto text-ink-4">{item.publishedAt.slice(0, 10)}</span>
+                      <span className="ml-auto tabular-nums text-ink-4">{formatShanghaiDateTime(item.publishedAt)}</span>
                     </div>
 
                     {item.titleZh && <p className="mt-2 font-semibold text-ink">{item.titleZh}</p>}
                     {item.summaryZh && (
-                      <p className="mt-1 rounded-control bg-surface px-2.5 py-2 leading-relaxed text-ink">
+                      <p className="mt-1.5 rounded-control border border-line-soft bg-surface-2 px-3 py-2 leading-relaxed text-ink">
                         <strong className="text-ink-2">中文提炼/摘要：</strong>{item.summaryZh}
                       </p>
                     )}
@@ -122,14 +127,14 @@ export function EvidenceDrawer({ open, filter, loading, error, data, onClose }: 
                     {item.evidenceQuotes.length > 0 && (
                       <div className="mt-2 flex flex-wrap gap-1.5">
                         {item.evidenceQuotes.slice(0, 4).map((q, idx) => (
-                          <span key={idx} className="rounded-mark bg-accent-softer px-2 py-0.5 text-ui-caption text-ink-3">
+                          <span key={idx} className="rounded-full bg-accent-softer px-2.5 py-0.5 text-ui-caption text-ink-3">
                             证据片段：“{q}”
                           </span>
                         ))}
                       </div>
                     )}
 
-                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-line-soft pt-2 text-ui-caption text-ink-3">
+                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-line-soft pt-2 text-ui-caption text-ink-3">
                       <span>
                         触达 (Reach)：{item.reachValue !== null ? `${formatCompactNumber(item.reachValue)}（${reachBasisLabel(item.reachBasis)}）` : "不可得"}
                       </span>

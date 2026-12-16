@@ -28,6 +28,7 @@ function SovDonut({
   items: Array<{ brand: VocBrand; label: string; value: number; measured: boolean }>;
   onDrill: (brand: VocBrand, label: string) => void;
 }) {
+  const [hoverBrand, setHoverBrand] = useState<VocBrand | null>(null);
   const validItems = items.filter((i) => i.measured && i.value > 0);
   const total = validItems.reduce((s, i) => s + i.value, 0);
   const r = 52;
@@ -35,8 +36,10 @@ function SovDonut({
   const C = 2 * Math.PI * r;
   let acc = 0;
 
+  const hoveredItem = hoverBrand ? validItems.find((i) => i.brand === hoverBrand) ?? null : null;
+
   return (
-    <div className="rounded-card border border-line bg-surface-2 p-3">
+    <div className="voc-lg-subpanel p-3" onMouseLeave={() => setHoverBrand(null)}>
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-ui-label font-semibold text-ink">
           {title}{" "}
@@ -44,17 +47,15 @@ function SovDonut({
             ({mode === "reach" ? "Reach Share" : "Mentions Share"})
           </span>
         </h3>
-        <div className="inline-flex shrink-0 rounded-control border border-line bg-surface p-0.5 text-ui-caption-sm">
+        <div className="voc-lg-segmented shrink-0">
           {SOV_SCOPES.map((s) => (
             <button
               key={s.key}
               type="button"
               title={s.fullTitle}
+              data-active={scope === s.key ? "true" : "false"}
               onClick={() => onScopeChange(s.key)}
-              className={
-                "whitespace-nowrap rounded-mark px-2 py-0.5 font-medium transition-colors " +
-                (scope === s.key ? "bg-accent text-[var(--accent-contrast)]" : "text-ink-3 hover:text-ink")
-              }
+              className="voc-lg-seg-btn !px-2 !py-0.5 !text-ui-caption-sm"
             >
               {s.label}
             </button>
@@ -75,6 +76,7 @@ function SovDonut({
               const segLen = frac * C;
               const offset = -acc * C;
               acc += frac;
+              const isHover = hoverBrand === d.brand;
               return (
                 <circle
                   key={d.brand}
@@ -83,37 +85,49 @@ function SovDonut({
                   r={r}
                   fill="none"
                   stroke={BRAND_COLOR_VAR[d.brand]}
-                  strokeWidth={strokeW}
+                  strokeWidth={isHover ? strokeW + 3.5 : strokeW}
                   strokeDasharray={`${segLen} ${C}`}
                   strokeDashoffset={offset}
                   transform="rotate(-90 75 75)"
-                  className="cursor-pointer transition-opacity hover:opacity-80"
+                  opacity={hoverBrand === null || isHover ? 1 : 0.42}
+                  className="cursor-pointer"
+                  style={{ transition: "stroke-width 180ms ease, opacity 180ms ease" }}
+                  onMouseEnter={() => setHoverBrand(d.brand)}
                   onClick={() => onDrill(d.brand, d.label)}
                 >
                   <title>{`${d.label}: ${formatCompactNumber(d.value)} (${((d.value / total) * 100).toFixed(1)}%)`}</title>
                 </circle>
               );
             })}
-            <text x="75" y="72" textAnchor="middle" className="text-ui-body-sm font-bold" fill="var(--ink)">
-              {formatCompactNumber(total)}
+            <text x="75" y="72" textAnchor="middle" className="text-ui-body-sm font-bold tabular-nums" fill="var(--ink)">
+              {hoveredItem ? formatCompactNumber(hoveredItem.value) : formatCompactNumber(total)}
             </text>
-            <text x="75" y="88" textAnchor="middle" className="text-ui-micro-7" fill="var(--ink-3)">
-              {mode === "reach" ? "触达 (Reach)" : "声量 (Mentions)"}
+            <text x="75" y="88" textAnchor="middle" className="text-ui-micro-7 tabular-nums" fill="var(--ink-3)">
+              {hoveredItem
+                ? `${hoveredItem.label} · ${((hoveredItem.value / total) * 100).toFixed(1)}%`
+                : mode === "reach"
+                  ? "触达 (Reach)"
+                  : "声量 (Mentions)"}
             </text>
           </svg>
 
           <ul className="w-full min-w-0 flex-1 space-y-1 text-ui-caption">
             {items.map((d) => {
               const pct = total > 0 && d.measured ? ((d.value / total) * 100).toFixed(1) : "0.0";
+              const isHover = hoverBrand === d.brand;
               return (
                 <li key={d.brand}>
                   <button
                     type="button"
+                    onMouseEnter={() => setHoverBrand(d.brand)}
                     onClick={() => onDrill(d.brand, d.label)}
-                    className="flex w-full items-center justify-between gap-2 rounded-control px-2 py-1 text-left hover:bg-surface"
+                    className={
+                      "flex w-full items-center justify-between gap-2 rounded-control px-2 py-1 text-left transition-colors " +
+                      (isHover ? "bg-accent-soft text-accent-ink" : "hover:bg-surface")
+                    }
                   >
                     <span className="flex min-w-0 items-center gap-1.5">
-                      <span className="h-2.5 w-2.5 shrink-0 rounded-mark" style={{ backgroundColor: BRAND_COLOR_VAR[d.brand] }} />
+                      <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: BRAND_COLOR_VAR[d.brand] }} />
                       <span className="truncate font-medium text-ink">{d.label}</span>
                     </span>
                     <span className="shrink-0 tabular-nums text-ink-2">
@@ -130,7 +144,7 @@ function SovDonut({
   );
 }
 
-/** 5. Share of Voice（Reach 与 Mentions 双环，各自 Total / Social media / Non-social media 切换，可勾选五品牌） */
+/** 5. 多品牌声量份额（双环，液态玻璃面板 + 悬浮外扩高亮） */
 export function ShareOfVoiceChart({
   data,
   onDrill,
@@ -162,7 +176,7 @@ export function ShareOfVoiceChart({
     .map((i) => ({ brand: i.brand, label: i.label, value: i.mentions, measured: true }));
 
   return (
-    <section data-voc-chart="share-of-voice" className="card p-4">
+    <section data-voc-chart="share-of-voice" className="voc-lg-card p-4">
       <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 className="text-ui-body font-semibold text-ink">
@@ -170,13 +184,13 @@ export function ShareOfVoiceChart({
           </h2>
           <p className="mt-0.5 text-ui-caption text-ink-3">左环触达份额 (Reach) / 右环声量份额 (Mentions) 独立切换分组；勾选对比品牌，点击扇区下钻</p>
         </div>
-        <div className="flex flex-wrap items-center gap-2 text-ui-caption">
+        <div className="flex flex-wrap items-center gap-1.5 text-ui-caption">
           {data.total.map((b) => {
             const on = checkedBrands.has(b.brand);
             return (
               <label
                 key={b.brand}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-control border border-line bg-surface-2 px-2 py-1 text-ink"
+                className="voc-lg-chip cursor-pointer select-none !px-2.5 !py-1 !text-ui-caption"
               >
                 <input
                   type="checkbox"
@@ -226,7 +240,7 @@ export function ShareOfVoiceChart({
   );
 }
 
-/** 6. Sentiment breakdown（五品牌 100% 堆叠，带 Exclude neutral 开关） */
+/** 6. 品牌情感构成（五品牌 100% 堆叠，带排除中性开关与悬浮详情） */
 export function SentimentBreakdownChart({
   data,
   onDrill,
@@ -235,17 +249,18 @@ export function SentimentBreakdownChart({
   onDrill: (f: DrilldownFilter) => void;
 }) {
   const [excludeNeutral, setExcludeNeutral] = useState(false);
+  const [hoverInfo, setHoverInfo] = useState<string | null>(null);
 
   return (
-    <section data-voc-chart="sentiment-breakdown" className="card flex flex-col p-4">
+    <section data-voc-chart="sentiment-breakdown" className="voc-lg-card flex flex-col p-4" onMouseLeave={() => setHoverInfo(null)}>
       <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 className="text-ui-body font-semibold text-ink">
             6. 品牌情感构成 <span className="text-ui-caption font-normal text-ink-3">(Brand Sentiment)</span>
           </h2>
-          <p className="mt-0.5 text-ui-caption text-ink-3">五品牌 100% 情感构成（点击柱段下钻原评）</p>
+          <p className="mt-0.5 text-ui-caption text-ink-3">五品牌 100% 情感构成（悬浮看占比，点击柱段下钻原评）</p>
         </div>
-        <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-control border border-line bg-surface-2 px-2.5 py-1 text-ui-caption font-medium text-ink">
+        <label className="voc-lg-chip shrink-0 cursor-pointer whitespace-nowrap !px-2.5 !py-1 !text-ui-caption font-medium text-ink">
           <input
             type="checkbox"
             checked={excludeNeutral}
@@ -255,6 +270,12 @@ export function SentimentBreakdownChart({
           排除中性 <span className="font-normal text-ink-3">(Exclude neutral)</span>
         </label>
       </div>
+
+      {hoverInfo && (
+        <div className="mb-2">
+          <span className="voc-lg-tooltip inline-block px-2.5 py-1 text-ui-caption-sm tabular-nums text-ink">{hoverInfo}</span>
+        </div>
+      )}
 
       <div className="space-y-3">
         {data.map((row) => {
@@ -280,7 +301,7 @@ export function SentimentBreakdownChart({
                   {denom > 0 && denom < 10 ? "（低样本）" : ""}
                 </span>
               </div>
-              <div className="flex h-5 w-full overflow-hidden rounded-mark bg-bg-sunk">
+              <div className="flex h-5 w-full overflow-hidden rounded-full bg-bg-sunk">
                 {denom === 0 ? (
                   <span className="px-2 text-ui-caption-sm leading-5 text-ink-4">暂无样本</span>
                 ) : (
@@ -292,7 +313,8 @@ export function SentimentBreakdownChart({
                         type="button"
                         title={`${row.label} · ${s.label}: ${s.count}/${denom} (${s.pct}%)`}
                         style={{ width: `${(s.count / denom) * 100}%`, backgroundColor: s.color }}
-                        className="h-full transition-opacity hover:opacity-80"
+                        className="h-full transition-opacity hover:opacity-85"
+                        onMouseEnter={() => setHoverInfo(`${row.label} · ${s.label}：${s.count}/${denom} (${s.pct}%)`)}
                         onClick={() =>
                           onDrill({
                             title: `${row.label} · ${s.label}原评`,
@@ -310,18 +332,18 @@ export function SentimentBreakdownChart({
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-3 text-ui-caption text-ink-3">
-        <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-mark" style={{ backgroundColor: "var(--voc-pos)" }} />正面 (Positive)</span>
+        <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: "var(--voc-pos)" }} />正面 (Positive)</span>
         {!excludeNeutral && (
-          <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-mark" style={{ backgroundColor: "var(--voc-neu)" }} />中性 (Neutral)</span>
+          <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: "var(--voc-neu)" }} />中性 (Neutral)</span>
         )}
-        <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-mark" style={{ backgroundColor: "var(--voc-mix)" }} />混合 (Mixed)</span>
-        <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-mark" style={{ backgroundColor: "var(--voc-neg)" }} />负面 (Negative)</span>
+        <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: "var(--voc-mix)" }} />混合 (Mixed)</span>
+        <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: "var(--voc-neg)" }} />负面 (Negative)</span>
       </div>
     </section>
   );
 }
 
-/** 7. Categories share（五品牌分渠道 100% 堆叠） */
+/** 7. 品牌渠道占比（五品牌分渠道 100% 堆叠 + 悬浮详情） */
 export function CategoriesShareChart({
   data,
   allChannels,
@@ -331,15 +353,19 @@ export function CategoriesShareChart({
   allChannels: readonly string[];
   onDrill: (f: DrilldownFilter) => void;
 }) {
+  const [hoverInfo, setHoverInfo] = useState<string | null>(null);
   const colorIdx = new Map<string, number>(allChannels.map((c, i) => [c, i]));
 
   return (
-    <section data-voc-chart="categories-share" className="card flex flex-col p-4">
-      <div className="mb-3">
-        <h2 className="text-ui-body font-semibold text-ink">
-          7. 品牌渠道占比 <span className="text-ui-caption font-normal text-ink-3">(Share of Channel)</span>
-        </h2>
-        <p className="mt-0.5 text-ui-caption text-ink-3">五品牌分渠道 100% 构成（点击渠道段下钻原评）</p>
+    <section data-voc-chart="categories-share" className="voc-lg-card flex flex-col p-4" onMouseLeave={() => setHoverInfo(null)}>
+      <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h2 className="text-ui-body font-semibold text-ink">
+            7. 品牌渠道占比 <span className="text-ui-caption font-normal text-ink-3">(Share of Channel)</span>
+          </h2>
+          <p className="mt-0.5 text-ui-caption text-ink-3">五品牌分渠道 100% 构成（悬浮看占比，点击渠道段下钻原评）</p>
+        </div>
+        {hoverInfo && <span className="voc-lg-tooltip px-2.5 py-1 text-ui-caption-sm tabular-nums text-ink">{hoverInfo}</span>}
       </div>
 
       <div className="space-y-3">
@@ -349,7 +375,7 @@ export function CategoriesShareChart({
               <span className="font-semibold text-ink">{row.label}</span>
               <span className="tabular-nums text-ink-3">n = {row.total}</span>
             </div>
-            <div className="flex h-5 w-full overflow-hidden rounded-mark bg-bg-sunk">
+            <div className="flex h-5 w-full overflow-hidden rounded-full bg-bg-sunk">
               {row.total === 0 ? (
                 <span className="px-2 text-ui-caption-sm leading-5 text-ink-4">暂无样本</span>
               ) : (
@@ -364,7 +390,8 @@ export function CategoriesShareChart({
                         width: `${(ch.mentions / row.total) * 100}%`,
                         backgroundColor: channelColor(colorIdx.get(ch.channel) ?? 0),
                       }}
-                      className="h-full transition-opacity hover:opacity-80"
+                      className="h-full transition-opacity hover:opacity-85"
+                      onMouseEnter={() => setHoverInfo(`${row.label} · ${chLabel}：${ch.mentions}/${row.total} (${ch.sharePct}%)`)}
                       onClick={() =>
                         onDrill({
                           title: `${row.label} · ${chLabel}`,
@@ -385,7 +412,7 @@ export function CategoriesShareChart({
         <div className="mt-3 flex flex-wrap items-center gap-3 text-ui-caption text-ink-3">
           {allChannels.map((ch, idx) => (
             <span key={ch} className="inline-flex items-center gap-1">
-              <span className="h-2.5 w-2.5 rounded-mark" style={{ backgroundColor: channelColor(idx) }} />
+              <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: channelColor(idx) }} />
               {channelDisplayLabel(ch)}
             </span>
           ))}

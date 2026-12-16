@@ -1,8 +1,16 @@
 import type { VocBrand } from "../catalog.ts";
 import type { VocEvidenceResponse, VocGranularity, VocOverviewResponse } from "../aggregate/query.ts";
-import type { VocQuestionsResponse } from "../aggregate/questions.ts";
+import type { ActionDirectionItem, ModelBreakdownChip, VocQuestionsResponse } from "../aggregate/questions.ts";
 
-export type { VocBrand, VocEvidenceResponse, VocGranularity, VocOverviewResponse, VocQuestionsResponse };
+export type {
+  ActionDirectionItem,
+  ModelBreakdownChip,
+  VocBrand,
+  VocEvidenceResponse,
+  VocGranularity,
+  VocOverviewResponse,
+  VocQuestionsResponse,
+};
 
 export interface DrilldownFilter {
   title: string;
@@ -149,5 +157,74 @@ export function pendingReasonLabel(reason: string): string {
     case "missing_model": return "缺少型号 (missing_model)";
     case "no_brand": return "未识别品牌 (no_brand)";
     default: return reason;
+  }
+}
+
+/**
+ * 格式化趋势图 X 轴标签，确保始终显式带上年份，彻底消除跨年歧义：
+ * - year:  "2026" -> "2026年"
+ * - month: "2025-01" -> "2025-01"
+ * - week/day: "2025-12-20" -> 跨年时 "25-12-20"，单点或少量点时 "2025-12-20"
+ */
+export function formatBucketAxisLabel(
+  bucketDate: string,
+  granularity: VocGranularity,
+  opts?: { compactYear?: boolean },
+): string {
+  const s = bucketDate.trim();
+  if (granularity === "year" || /^\d{4}$/.test(s)) {
+    return `${s.slice(0, 4)}年`;
+  }
+  if (granularity === "month" || /^\d{4}-\d{2}$/.test(s)) {
+    return s.slice(0, 7);
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+    return opts?.compactYear ? s.slice(2) : s;
+  }
+  return s;
+}
+
+/**
+ * 格式化悬浮 Tooltip 与下钻标题的完整东八区日期说明（含 4 位年份）：
+ * - year:  "2026年"
+ * - month: "2026年12月"
+ * - week:  "2026年12月14日 所在周"
+ * - day:   "2026年12月16日"
+ */
+export function formatBucketFullDateZh(bucketDate: string, granularity: VocGranularity): string {
+  const s = bucketDate.trim();
+  if (granularity === "year" || /^\d{4}$/.test(s)) {
+    return `${s.slice(0, 4)}年`;
+  }
+  if (granularity === "month" || /^\d{4}-\d{2}$/.test(s)) {
+    const [y, m] = s.split("-");
+    return `${y}年${Number(m)}月`;
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+    const [y, m, d] = s.split("-");
+    const base = `${y}年${Number(m)}月${Number(d)}日`;
+    return granularity === "week" ? `${base} 所在周` : base;
+  }
+  return s;
+}
+
+/** 按东八区（Asia/Shanghai, UTC+8）格式化原评发布时间 */
+export function formatShanghaiDateTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso.slice(0, 10);
+  try {
+    const parts = new Intl.DateTimeFormat("zh-CN", {
+      timeZone: "Asia/Shanghai",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).formatToParts(d);
+    const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
+    return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")} (UTC+8)`;
+  } catch {
+    return iso.slice(0, 10);
   }
 }

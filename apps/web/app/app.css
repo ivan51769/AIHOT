@@ -829,3 +829,361 @@
 :root:not([data-theme="dark"]) body:has(.report-shell) {
   background: color-mix(in srgb, var(--bg) 60%, var(--surface));
 }
+
+/* ---------------------------------------------------------------------------
+   /voc 镜面液态玻璃系统（Liquid Glass Mirror · 兼容 A 暖砂 / B 科技蓝 / C 曜石暗 × 浅/深色）
+   严格分层：L0 柔光底景 · L1 吸顶玻璃栏 · L2 业务玻璃卡（禁玻璃叠玻璃）· L3 焦点抽屉与悬浮 Tooltip
+   --------------------------------------------------------------------------- */
+:root {
+  --voc-lg-orb-1: rgba(23, 107, 117, 0.12);
+  --voc-lg-orb-2: rgba(217, 119, 6, 0.09);
+  --voc-lg-orb-3: rgba(37, 99, 235, 0.07);
+  --voc-lg-chrome-bg: rgba(255, 255, 255, 0.68);
+  --voc-lg-card-bg: rgba(255, 255, 255, 0.74);
+  --voc-lg-sub-bg: rgba(250, 250, 248, 0.84);
+  --voc-lg-input-bg: rgba(255, 255, 255, 0.88);
+  --voc-lg-drawer-bg: rgba(255, 255, 255, 0.84);
+  --voc-lg-tooltip-bg: rgba(255, 255, 255, 0.92);
+  --voc-lg-border: rgba(255, 255, 255, 0.72);
+  --voc-lg-border-outer: rgba(32, 42, 48, 0.09);
+  --voc-lg-specular: inset 0 1px 0 rgba(255, 255, 255, 0.92), inset 0 -1px 0 rgba(32, 42, 48, 0.04);
+  --voc-lg-shadow-card: 0 8px 24px -10px rgba(24, 34, 46, 0.12), 0 1px 2px rgba(24, 34, 46, 0.05);
+  --voc-lg-shadow-hover: 0 14px 32px -10px rgba(24, 34, 46, 0.16), 0 2px 6px rgba(24, 34, 46, 0.06);
+  --voc-lg-shadow-drawer: -16px 0 44px rgba(15, 23, 42, 0.18);
+  --voc-lg-scrim: rgba(18, 22, 31, 0.34);
+  --voc-lg-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* A 暖砂琥珀（中台默认浅色） */
+[data-embed="hub"] {
+  --voc-lg-orb-1: rgba(234, 88, 12, 0.11);
+  --voc-lg-orb-2: rgba(217, 119, 6, 0.10);
+  --voc-lg-orb-3: rgba(15, 118, 110, 0.08);
+  --voc-lg-chrome-bg: rgba(255, 252, 246, 0.72);
+  --voc-lg-card-bg: rgba(255, 253, 249, 0.76);
+  --voc-lg-sub-bg: rgba(250, 247, 241, 0.88);
+  --voc-lg-input-bg: rgba(255, 255, 255, 0.90);
+  --voc-lg-drawer-bg: rgba(255, 253, 249, 0.88);
+  --voc-lg-tooltip-bg: rgba(255, 253, 248, 0.95);
+  --voc-lg-border-outer: rgba(120, 86, 48, 0.14);
+}
+
+/* B 科技蓝（中台蓝调浅色） */
+[data-embed="hub"][data-hub-palette="b"] {
+  --voc-lg-orb-1: rgba(37, 99, 235, 0.13);
+  --voc-lg-orb-2: rgba(14, 165, 233, 0.11);
+  --voc-lg-orb-3: rgba(79, 70, 229, 0.08);
+  --voc-lg-chrome-bg: rgba(248, 251, 255, 0.72);
+  --voc-lg-card-bg: rgba(255, 255, 255, 0.76);
+  --voc-lg-sub-bg: rgba(244, 248, 253, 0.88);
+  --voc-lg-input-bg: rgba(255, 255, 255, 0.92);
+  --voc-lg-drawer-bg: rgba(248, 251, 255, 0.88);
+  --voc-lg-tooltip-bg: rgba(250, 252, 255, 0.96);
+  --voc-lg-border-outer: rgba(30, 64, 175, 0.14);
+}
+
+/* C 曜石暗与独立深色模式 */
+[data-theme="dark"],
+[data-embed="hub"][data-theme="dark"] {
+  --voc-lg-orb-1: rgba(251, 191, 36, 0.10);
+  --voc-lg-orb-2: rgba(56, 189, 248, 0.09);
+  --voc-lg-orb-3: rgba(52, 211, 153, 0.07);
+  --voc-lg-chrome-bg: rgba(22, 26, 34, 0.74);
+  --voc-lg-card-bg: rgba(24, 29, 38, 0.72);
+  --voc-lg-sub-bg: rgba(30, 36, 48, 0.84);
+  --voc-lg-input-bg: rgba(28, 34, 46, 0.92);
+  --voc-lg-drawer-bg: rgba(20, 24, 33, 0.90);
+  --voc-lg-tooltip-bg: rgba(20, 25, 34, 0.95);
+  --voc-lg-border: rgba(255, 255, 255, 0.16);
+  --voc-lg-border-outer: rgba(255, 255, 255, 0.10);
+  --voc-lg-specular: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -1px 0 rgba(0, 0, 0, 0.42);
+  --voc-lg-shadow-card: 0 12px 30px -12px rgba(0, 0, 0, 0.52), 0 1px 2px rgba(0, 0, 0, 0.35);
+  --voc-lg-shadow-hover: 0 18px 38px -10px rgba(0, 0, 0, 0.62), 0 2px 6px rgba(0, 0, 0, 0.42);
+  --voc-lg-shadow-drawer: -18px 0 48px rgba(0, 0, 0, 0.56);
+  --voc-lg-scrim: rgba(6, 9, 15, 0.58);
+}
+
+/* L0 柔光环境底景 */
+.voc-lg-canvas {
+  position: relative;
+  border-radius: 18px;
+  padding: 4px;
+  background-image:
+    radial-gradient(640px 360px at 8% 0%, var(--voc-lg-orb-1), transparent 68%),
+    radial-gradient(560px 340px at 92% 4%, var(--voc-lg-orb-2), transparent 66%),
+    radial-gradient(600px 420px at 50% 42%, var(--voc-lg-orb-3), transparent 72%);
+  background-repeat: no-repeat;
+}
+
+/* L1 吸顶液态玻璃筛选条（单层模糊，不叠玻璃） */
+.voc-lg-filterbar {
+  position: sticky;
+  top: 6px;
+  z-index: 25;
+  border-radius: 16px;
+  border: 1px solid var(--voc-lg-border-outer);
+  background: var(--voc-lg-chrome-bg);
+  -webkit-backdrop-filter: blur(22px) saturate(185%);
+  backdrop-filter: blur(22px) saturate(185%);
+  box-shadow: var(--voc-lg-specular), var(--voc-lg-shadow-card);
+  transition: box-shadow 220ms var(--voc-lg-ease), border-color 220ms var(--voc-lg-ease);
+}
+
+/* L2 业务玻璃面板与 KPI 折射卡 */
+.voc-lg-card {
+  position: relative;
+  border-radius: 16px;
+  border: 1px solid var(--voc-lg-border-outer);
+  background: var(--voc-lg-card-bg);
+  -webkit-backdrop-filter: blur(16px) saturate(175%);
+  backdrop-filter: blur(16px) saturate(175%);
+  box-shadow: var(--voc-lg-specular), var(--voc-lg-shadow-card);
+  transition: transform 220ms var(--voc-lg-ease), box-shadow 220ms var(--voc-lg-ease), border-color 220ms var(--voc-lg-ease);
+}
+
+.voc-lg-kpi {
+  position: relative;
+  border-radius: 16px;
+  border: 1px solid var(--voc-lg-border-outer);
+  background: var(--voc-lg-card-bg);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  backdrop-filter: blur(16px) saturate(180%);
+  box-shadow: var(--voc-lg-specular), var(--voc-lg-shadow-card);
+  transition: transform 200ms var(--voc-lg-ease), box-shadow 200ms var(--voc-lg-ease), border-color 200ms var(--voc-lg-ease);
+}
+.voc-lg-kpi:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--voc-lg-specular), var(--voc-lg-shadow-hover);
+  border-color: color-mix(in srgb, var(--accent) 34%, var(--voc-lg-border-outer));
+}
+
+/* L2 内部半实底子面板（严禁再加 backdrop-filter，杜绝玻璃叠玻璃） */
+.voc-lg-subpanel {
+  border-radius: 12px;
+  border: 1px solid var(--line-soft);
+  background: var(--voc-lg-sub-bg);
+}
+
+.voc-lg-topic-card {
+  border-radius: 10px;
+  border: 1px solid var(--line-soft);
+  background: var(--voc-lg-input-bg);
+  transition: border-color 180ms var(--voc-lg-ease), box-shadow 180ms var(--voc-lg-ease), transform 180ms var(--voc-lg-ease);
+}
+.voc-lg-topic-card:hover {
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--line));
+  box-shadow: 0 4px 14px -6px rgba(15, 23, 42, 0.14);
+}
+
+/* 清晰半实底控件（严禁在输入框/下拉框套模糊） */
+.voc-lg-select {
+  min-height: 36px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--voc-lg-input-bg);
+  color: var(--ink);
+  padding: 0 10px;
+  font-size: var(--text-ui-label);
+  outline: none;
+  transition: border-color 160ms var(--voc-lg-ease), box-shadow 160ms var(--voc-lg-ease);
+}
+.voc-lg-select:focus-visible {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+/* 分段胶囊切换器（按日 / 按周 / 按月 / 按年） */
+.voc-lg-segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--voc-lg-sub-bg);
+  padding: 3px;
+}
+.voc-lg-seg-btn {
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: var(--text-ui-caption);
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--ink-3);
+  transition: background-color 200ms var(--voc-lg-ease), color 200ms var(--voc-lg-ease), transform 140ms var(--voc-lg-ease), box-shadow 200ms var(--voc-lg-ease);
+}
+.voc-lg-seg-btn:hover {
+  color: var(--ink);
+}
+.voc-lg-seg-btn:active {
+  transform: scale(0.97);
+}
+.voc-lg-seg-btn[data-active="true"] {
+  background: var(--accent);
+  color: var(--accent-contrast);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 34%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+/* 机型与方向胶囊 */
+.voc-lg-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--voc-lg-sub-bg);
+  padding: 2px 9px;
+  font-size: var(--text-ui-micro-8);
+  line-height: 1.45;
+  color: var(--ink-2);
+  transition: border-color 160ms var(--voc-lg-ease), background-color 160ms var(--voc-lg-ease), transform 140ms var(--voc-lg-ease), color 160ms var(--voc-lg-ease);
+}
+.voc-lg-chip:hover {
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+}
+.voc-lg-chip:active {
+  transform: scale(0.97);
+}
+
+/* L3 焦点液态玻璃抽屉与动态悬浮 Tooltip */
+@keyframes voc-drawer-in {
+  from { opacity: 0; transform: translateX(28px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes voc-tooltip-in {
+  from { opacity: 0; transform: translateY(4px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.voc-lg-drawer-backdrop {
+  background: var(--voc-lg-scrim);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+.voc-lg-drawer {
+  border-left: 1px solid var(--voc-lg-border-outer);
+  background: var(--voc-lg-drawer-bg);
+  -webkit-backdrop-filter: blur(30px) saturate(205%);
+  backdrop-filter: blur(30px) saturate(205%);
+  box-shadow: var(--voc-lg-specular), var(--voc-lg-shadow-drawer);
+  animation: voc-drawer-in 240ms var(--voc-lg-ease) both;
+}
+.voc-lg-tooltip {
+  pointer-events: none;
+  border-radius: 12px;
+  border: 1px solid var(--voc-lg-border-outer);
+  background: var(--voc-lg-tooltip-bg);
+  -webkit-backdrop-filter: blur(20px) saturate(190%);
+  backdrop-filter: blur(20px) saturate(190%);
+  box-shadow: var(--voc-lg-specular), 0 10px 28px -8px rgba(15, 23, 42, 0.24);
+  animation: voc-tooltip-in 140ms var(--voc-lg-ease) both;
+}
+
+/* 表格硬边吸顶表头（Hard Edge，防滚动文字发花） */
+.voc-lg-table-head {
+  background: var(--voc-lg-input-bg);
+  border-bottom: 1px solid var(--line);
+}
+
+/* 高透晶莹模式适配 */
+[data-surface="glass-crystal"] .voc-lg-filterbar {
+  -webkit-backdrop-filter: blur(28px) saturate(215%);
+  backdrop-filter: blur(28px) saturate(215%);
+}
+[data-surface="glass-crystal"] .voc-lg-card,
+[data-surface="glass-crystal"] .voc-lg-kpi {
+  -webkit-backdrop-filter: blur(22px) saturate(200%);
+  backdrop-filter: blur(22px) saturate(200%);
+}
+
+/* 纯净模式与无障碍降级（prefers-reduced-transparency / reduced-motion / contrast / forced-colors） */
+[data-surface="solid"] .voc-lg-canvas,
+[data-surface="solid"] .voc-lg-filterbar,
+[data-surface="solid"] .voc-lg-card,
+[data-surface="solid"] .voc-lg-kpi,
+[data-surface="solid"] .voc-lg-drawer,
+[data-surface="solid"] .voc-lg-drawer-backdrop,
+[data-surface="solid"] .voc-lg-tooltip {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+[data-surface="solid"] .voc-lg-canvas {
+  background-image: none;
+}
+[data-surface="solid"] .voc-lg-filterbar,
+[data-surface="solid"] .voc-lg-card,
+[data-surface="solid"] .voc-lg-kpi,
+[data-surface="solid"] .voc-lg-drawer,
+[data-surface="solid"] .voc-lg-tooltip {
+  background: var(--surface);
+  border-color: var(--line);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .voc-lg-canvas {
+    background-image: none;
+  }
+  .voc-lg-filterbar,
+  .voc-lg-card,
+  .voc-lg-kpi,
+  .voc-lg-drawer,
+  .voc-lg-drawer-backdrop,
+  .voc-lg-tooltip {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  .voc-lg-filterbar,
+  .voc-lg-card,
+  .voc-lg-kpi,
+  .voc-lg-drawer,
+  .voc-lg-tooltip {
+    background: var(--surface);
+    border-color: var(--line-strong);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .voc-lg-kpi:hover,
+  .voc-lg-seg-btn:active,
+  .voc-lg-chip:active {
+    transform: none !important;
+  }
+  .voc-lg-drawer,
+  .voc-lg-tooltip {
+    animation: none !important;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .voc-lg-filterbar,
+  .voc-lg-card,
+  .voc-lg-kpi,
+  .voc-lg-topic-card,
+  .voc-lg-chip,
+  .voc-lg-drawer {
+    border-width: 1.5px;
+    border-color: var(--line-strong);
+  }
+}
+
+@media (forced-colors: active) {
+  .voc-lg-canvas {
+    background-image: none;
+  }
+  .voc-lg-filterbar,
+  .voc-lg-card,
+  .voc-lg-kpi,
+  .voc-lg-subpanel,
+  .voc-lg-topic-card,
+  .voc-lg-drawer,
+  .voc-lg-tooltip {
+    background: Canvas;
+    color: CanvasText;
+    border: 1px solid ButtonBorder;
+    box-shadow: none;
+  }
+  .voc-lg-seg-btn[data-active="true"] {
+    background: Highlight;
+    color: HighlightText;
+  }
+}

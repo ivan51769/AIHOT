@@ -10,11 +10,19 @@ import {
   sortQ5GapItems,
   type Q5GapRow,
 } from "../aggregate/questions.ts";
+import { bucketOf, bucketRangeUtc } from "../aggregate/query.ts";
+import {
+  aggregateActionDirections,
+  aggregateModelBreakdown,
+  inferActionDirection,
+} from "../extract/directions.ts";
 import { buildVocUrlSearch, parseVocUrlFilters } from "../web/url-filters.ts";
 import {
   attributionLevelLabel,
   channelDisplayLabel,
   contentOriginLabel,
+  formatBucketAxisLabel,
+  formatBucketFullDateZh,
   ingestModeLabel,
   pendingReasonLabel,
   priorityLabel,
@@ -111,6 +119,8 @@ test("defect 2b: Q5 sorts strictly P0 -> P1 -> P2 by count desc and sinks other_
     ownPositiveCount: 0,
     ownNegativeCount: 2,
     sampleQuote: "Sample substantive quote for battery and weight.",
+    models: [],
+    directions: [],
   });
 
   const sorted = sortQ5GapItems([
@@ -208,4 +218,118 @@ test("chinese-first display labels map standard channels and badges without brea
   assert.equal(contentOriginLabel("brand_official"), "品牌官方");
   assert.equal(ingestModeLabel("api"), "接口采集 (API)");
   assert.equal(pendingReasonLabel("mixed_listing"), "混评疑似 (mixed_listing)");
+});
+
+test("yearly granularity bucketing, URL round-trip, and year-aware X-axis/tooltip formatting", () => {
+  assert.equal(bucketOf("2024-06-15", "year"), "2024");
+  assert.equal(bucketOf("2026-12-16", "year"), "2026");
+  assert.equal(bucketOf("2025-01-08", "month"), "2025-01");
+
+  const yrRange = bucketRangeUtc("2025", "year");
+  assert.deepEqual(yrRange, {
+    start: "2025-01-01T00:00:00.000Z",
+    end: "2026-01-01T00:00:00.000Z",
+  });
+
+  // URL 按年参数往返解析
+  const parsedYear = parseVocUrlFilters("?granularity=years&brand=ulefone");
+  assert.equal(parsedYear.granularity, "year");
+  assert.equal(buildVocUrlSearch(parsedYear), "?brand=ulefone&granularity=years");
+
+  // X 轴标签强制携带年份，消除跨年歧义
+  assert.equal(formatBucketAxisLabel("2024-06", "month"), "2024-06");
+  assert.equal(formatBucketAxisLabel("2025-01", "month"), "2025-01");
+  assert.equal(formatBucketAxisLabel("2026", "year"), "2026年");
+  assert.equal(formatBucketAxisLabel("2025-12-20", "day", { compactYear: true }), "25-12-20");
+  assert.equal(formatBucketAxisLabel("2025-12-20", "day", { compactYear: false }), "2025-12-20");
+
+  // Tooltip 完整中文日期含年份
+  assert.equal(formatBucketFullDateZh("2026", "year"), "2026年");
+  assert.equal(formatBucketFullDateZh("2025-01", "month"), "2025年1月");
+  assert.equal(formatBucketFullDateZh("2026-12-14", "week"), "2026年12月14日 所在周");
+  assert.equal(formatBucketFullDateZh("2026-12-16", "day"), "2026年12月16日");
+});
+
+test("model breakdown chips distinguish model_exact vs brand_only without fabricating models", () => {
+  const chips = aggregateModelBreakdown([
+    { feedbackId: "f1", brand: "ulefone", brandLabel: "Ulefone", modelId: "ulefone_armor_24", modelName: "Armor 24" },
+    { feedbackId: "f1", brand: "ulefone", brandLabel: "Ulefone", modelId: "ulefone_armor_24", modelName: "Armor 24" }, // 同条去重
+    { feedbackId: "f2", brand: "ulefone", brandLabel: "Ulefone", modelId: "ulefone_armor_24", modelName: "Armor 24" },
+    { feedbackId: "f3", brand: "oukitel", brandLabel: "Oukitel", modelId: "oukitel_wp30_pro", modelName: "WP30 Pro" },
+    { feedbackId: "f4", brand: "ulefone", brandLabel: "Ulefone", modelId: null, modelName: null },
+    { feedbackId: "f5", brand: "ulefone", brandLabel: "Ulefone", modelId: null, modelName: null },
+  ]);
+
+  assert.equal(chips.length, 3);
+  assert.deepEqual(
+    chips.map((c) => `${c.label}:${c.count}:${c.isBrandOnly ? "brand_only" : "exact"}`),
+    [
+      "Armor 24:2:exact",
+      "WP30 Pro:1:exact",
+      "品牌泛指 (Ulefone):2:brand_only",
+    ],
+  );
+});
+
+test("action direction engine derives actionable arrows from real evidence and never fabricates unspecified directions", () => {
+  // weight_bulk: 准确区分「减轻重量/做薄」vs「接受厚重换大电池/防护」
+  const lighter = inferActionDirection({
+    topicKey: "weight_bulk",
+    action: "improve",
+    quote: "way too bulky for most people, PITA to carry around",
+    summaryZh: "用户认为机身过于笨重，日常携带不便。",
+  });
+  assert.equal(lighter.arrow, "↓");
+  assert.equal(lighter.labelZh, "减轻机身重量/做薄");
+
+  const acceptHeavy = inferActionDirection({
+    topicKey: "weight_bulk",
+    polarity: "positive",
+    quote: "It is heavy, but worth the weight for the massive battery and solid feel",
+    summaryZh: "用户表示虽然偏重但为了大电池接受厚重，手感扎实。",
+  });
+  assert.equal(acceptHeavy.arrow, "↑");
+  assert.equal(acceptHeavy.labelZh, "接受厚重换大电池/防护");
+
+  // os_update_stability / bloatware_apps / battery_life
+  const osUpdate = inferActionDirection({
+    topicKey: "os_update_stability",
+    action: "improve",
+    quote: "they never update the OS and many of these devices will not get updates",
+  });
+  assert.equal(osUpdate.arrow, "↑");
+  assert.equal(osUpdate.labelZh, "加快系统与安全补丁更新");
+
+  const bloat = inferActionDirection({
+    topicKey: "bloatware_apps",
+    action: "remove",
+    quote: "preinstalled malware on devices",
+  });
+  assert.equal(bloat.arrow, "↓");
+  assert.equal(bloat.labelZh, "精简预装应用/移除广告与隐患");
+
+  // 无明确方向线索时如实归入「未指明具体方向」，严禁虚构
+  const unspec = inferActionDirection({
+    topicKey: "other_general",
+    quote: "I bought this last week.",
+    summaryZh: "用户上周购入该设备。",
+  });
+  assert.equal(unspec.key, "unspecified");
+  assert.equal(unspec.labelZh, "未指明具体方向");
+
+  // 聚合排序：具体方向按计数降序，「未指明具体方向」沉底
+  const agg = aggregateActionDirections([
+    { topicKey: "weight_bulk", quote: "way too bulky" },
+    { topicKey: "weight_bulk", quote: "Carrying the thing was a pain" },
+    { topicKey: "weight_bulk", quote: "just mentioning it" },
+    { topicKey: "weight_bulk", polarity: "positive", quote: "worth the weight for battery" },
+  ]);
+  assert.deepEqual(
+    agg.map((d) => `${d.arrow}${d.labelZh}:${d.count}`),
+    [
+      "↓减轻机身重量/做薄:2",
+      "↑接受厚重换大电池/防护:1",
+      "•未指明具体方向:1",
+    ],
+  );
 });

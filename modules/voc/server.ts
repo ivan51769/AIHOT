@@ -28,6 +28,7 @@ function parseGranularity(raw: unknown): VocGranularity {
   const v = raw.trim().toLowerCase();
   if (v === "week" || v === "weeks") return "week";
   if (v === "month" || v === "months") return "month";
+  if (v === "year" || v === "years") return "year";
   return "day";
 }
 
@@ -67,7 +68,7 @@ export function registerVocRoutes(app: FastifyInstance): void {
     const mediaGroup =
       q.mediaGroup === "social" || q.mediaGroup === "non_social" ? q.mediaGroup : undefined;
     const bucketDate =
-      typeof q.bucketDate === "string" && /^\d{4}-\d{2}(?:-\d{2})?$/.test(q.bucketDate.trim())
+      typeof q.bucketDate === "string" && /^\d{4}(?:-\d{2}(?:-\d{2})?)?$/.test(q.bucketDate.trim())
         ? q.bucketDate.trim()
         : undefined;
 

@@ -1,15 +1,100 @@
-import { channelDisplayLabel, type DrilldownFilter, type VocQuestionsResponse } from "./types";
+import {
+  channelDisplayLabel,
+  type ActionDirectionItem,
+  type DrilldownFilter,
+  type ModelBreakdownChip,
+  type VocQuestionsResponse,
+} from "./types";
 
 function LowSampleBadge({ n }: { n: number }) {
   if (n >= 10) return null;
   return (
-    <span className="rounded-mark bg-accent-softer px-1.5 py-0.5 text-ui-micro-8 font-medium text-accent-ink">
+    <span className="rounded-full bg-accent-softer px-2 py-0.5 text-ui-micro-8 font-medium text-accent-ink">
       低样本 (n={n}&lt;10)
     </span>
   );
 }
 
-/** Q1 / Q2 / Q3 / Q4 / Q6 六问专题视图（每个指标均显示分子/分母与低样本提醒，点击任意条目下钻原评抽屉） */
+/** 明确调整方向胶囊列表（基于真实原文证据，绝不编造） */
+export function DirectionBadges({
+  directions,
+  onSelect,
+}: {
+  directions?: readonly ActionDirectionItem[];
+  onSelect: (dir: ActionDirectionItem) => void;
+}) {
+  if (!directions || directions.length === 0) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-1.5" data-voc-directions>
+      {directions.slice(0, 3).map((dir) => {
+        const toneColor =
+          dir.arrow === "↓"
+            ? "var(--voc-mix)"
+            : dir.arrow === "⚡"
+              ? "var(--voc-neg)"
+              : dir.arrow === "↑"
+                ? "var(--voc-pos)"
+                : "var(--ink-3)";
+        return (
+          <button
+            key={dir.key}
+            type="button"
+            title={dir.sampleInsightZh ? `原声要点：${dir.sampleInsightZh}` : `点击下钻「${dir.labelZh}」原评`}
+            onClick={() => onSelect(dir)}
+            className="voc-lg-chip font-medium"
+            style={{
+              borderColor: `color-mix(in srgb, ${toneColor} 38%, var(--line))`,
+              backgroundColor: `color-mix(in srgb, ${toneColor} 10%, var(--surface))`,
+              color: toneColor,
+            }}
+          >
+            <span aria-hidden="true" className="font-bold">{dir.arrow}</span>
+            <span>{dir.labelZh}</span>
+            <span className="tabular-nums opacity-85">({dir.count})</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** 具体机型胶囊列表（区分具体型号 vs 品牌泛指，绝不编造；点击直接下钻该机型在该主题下的原评） */
+export function ModelChips({
+  models,
+  onSelect,
+}: {
+  models?: readonly ModelBreakdownChip[];
+  onSelect: (chip: ModelBreakdownChip) => void;
+}) {
+  if (!models || models.length === 0) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-1.5" data-voc-model-chips>
+      <span className="text-ui-micro-8 text-ink-4">涉及机型：</span>
+      {models.slice(0, 5).map((chip) => (
+        <button
+          key={chip.modelId ? `m:${chip.modelId}` : `b:${chip.brand}`}
+          type="button"
+          title={
+            chip.isBrandOnly
+              ? `仅提及品牌未指定型号（${chip.brandLabel}，${chip.count} 条），点击下钻`
+              : `点击下钻 ${chip.brandLabel} ${chip.label} 在该主题下的 ${chip.count} 条原评`
+          }
+          onClick={() => onSelect(chip)}
+          className="voc-lg-chip"
+          data-voc-model-chip={chip.isBrandOnly ? "brand_only" : "model_exact"}
+        >
+          <span className={chip.isBrandOnly ? "text-ink-3" : "font-medium text-ink"}>{chip.label}</span>
+          <span className="tabular-nums text-ink-3">({chip.count})</span>
+        </button>
+      ))}
+      {models.length > 5 && (
+        <span className="text-ui-micro-8 text-ink-4">+{models.length - 5} 款</span>
+      )}
+    </div>
+  );
+}
+
+/** Q1 / Q2 / Q3 / Q4 / Q6 六问专题视图（显式展示具体机型胶囊 + 明确调整方向，点击任意条目/胶囊下钻真实原评） */
 export function VocQuestionsSection({
   data,
   onDrill,
@@ -20,18 +105,18 @@ export function VocQuestionsSection({
   return (
     <div className="space-y-4" data-voc-questions>
       {/* Q1: Ulefone / RugOne 优缺点榜 */}
-      <section data-voc-question="q1" className="card p-4">
+      <section id="voc-q1" data-voc-question="q1" className="voc-lg-card scroll-mt-24 p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-ui-body font-semibold text-ink">Q1. {data.q1ProsCons.brandScope} 优缺点红黑榜</h2>
-            <p className="mt-0.5 text-ui-caption text-ink-3">
-              分母：自有品牌已抽取样本 n = {data.q1ProsCons.denominator}（点击条目下钻原评证据）
+            <p className="mt-0.5 text-ui-caption text-ink-3 tabular-nums">
+              分母：自有品牌已抽取样本 n = {data.q1ProsCons.denominator}（每条标明调整方向与具体机型，点击胶囊直接下钻）
             </p>
           </div>
           <LowSampleBadge n={data.q1ProsCons.denominator} />
         </div>
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <div className="rounded-card border border-line bg-surface-2 p-3">
+          <div className="voc-lg-subpanel p-3">
             <h3 className="mb-2 text-ui-label font-semibold" style={{ color: "var(--voc-pos)" }}>
               高频优点 <span className="font-normal text-ink-3">(Positive)</span>
             </h3>
@@ -40,7 +125,7 @@ export function VocQuestionsSection({
             ) : (
               <ul className="space-y-2 text-ui-caption">
                 {data.q1ProsCons.pros.map((item) => (
-                  <li key={`pro-${item.issueKey}`}>
+                  <li key={`pro-${item.issueKey}`} className="voc-lg-topic-card space-y-1.5 p-2.5">
                     <button
                       type="button"
                       onClick={() =>
@@ -50,27 +135,49 @@ export function VocQuestionsSection({
                           tagType: "aspect",
                         })
                       }
-                      className="flex w-full flex-col gap-0.5 rounded-control border border-line-soft bg-surface p-2 text-left hover:border-line-strong"
+                      className="flex w-full flex-wrap items-center justify-between gap-2 text-left"
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-medium text-ink">{item.labelZh}</span>
-                        <span className="flex items-center gap-1.5 tabular-nums text-ink-2">
-                          <span>{item.count}/{item.denominator} ({item.pct}%)</span>
-                          <LowSampleBadge n={item.count} />
-                        </span>
-                      </div>
-                      {item.sampleSummaryZh && (
-                        <p className="truncate text-ui-caption-sm text-ink-2">提炼：{item.sampleSummaryZh}</p>
-                      )}
-                      <p className="truncate text-ui-caption-sm text-ink-4">原声：“{item.sampleQuote}”</p>
+                      <span className="font-semibold text-ink hover:text-accent">{item.labelZh}</span>
+                      <span className="flex items-center gap-1.5 tabular-nums text-ink-2">
+                        <span>{item.count}/{item.denominator} ({item.pct}%)</span>
+                        <LowSampleBadge n={item.count} />
+                      </span>
                     </button>
+                    <DirectionBadges
+                      directions={item.directions}
+                      onSelect={(dir) =>
+                        onDrill({
+                          title: `Q1 优点 · ${item.labelZh}（${dir.arrow} ${dir.labelZh}）`,
+                          issueKey: item.issueKey,
+                          tagType: "aspect",
+                        })
+                      }
+                    />
+                    <ModelChips
+                      models={item.models}
+                      onSelect={(chip) =>
+                        onDrill({
+                          title: `Q1 优点 · ${item.labelZh} · ${chip.label}`,
+                          issueKey: item.issueKey,
+                          tagType: "aspect",
+                          brand: chip.brand,
+                          modelId: chip.isBrandOnly ? "__brand_only__" : (chip.modelId ?? undefined),
+                        })
+                      }
+                    />
+                    {item.sampleSummaryZh && (
+                      <p className="line-clamp-2 text-ui-caption-sm text-ink-2">要点：{item.sampleSummaryZh}</p>
+                    )}
+                    {item.sampleQuote && (
+                      <p className="truncate text-ui-caption-sm text-ink-4">原声：“{item.sampleQuote}”</p>
+                    )}
                   </li>
                 ))}
               </ul>
             )}
           </div>
 
-          <div className="rounded-card border border-line bg-surface-2 p-3">
+          <div className="voc-lg-subpanel p-3">
             <h3 className="mb-2 text-ui-label font-semibold" style={{ color: "var(--voc-neg)" }}>
               高频缺点 <span className="font-normal text-ink-3">(Negative)</span>
             </h3>
@@ -79,7 +186,7 @@ export function VocQuestionsSection({
             ) : (
               <ul className="space-y-2 text-ui-caption">
                 {data.q1ProsCons.cons.map((item) => (
-                  <li key={`con-${item.issueKey}`}>
+                  <li key={`con-${item.issueKey}`} className="voc-lg-topic-card space-y-1.5 p-2.5">
                     <button
                       type="button"
                       onClick={() =>
@@ -89,20 +196,42 @@ export function VocQuestionsSection({
                           tagType: "aspect",
                         })
                       }
-                      className="flex w-full flex-col gap-0.5 rounded-control border border-line-soft bg-surface p-2 text-left hover:border-line-strong"
+                      className="flex w-full flex-wrap items-center justify-between gap-2 text-left"
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-medium text-ink">{item.labelZh}</span>
-                        <span className="flex items-center gap-1.5 tabular-nums text-ink-2">
-                          <span>{item.count}/{item.denominator} ({item.pct}%)</span>
-                          <LowSampleBadge n={item.count} />
-                        </span>
-                      </div>
-                      {item.sampleSummaryZh && (
-                        <p className="truncate text-ui-caption-sm text-ink-2">提炼：{item.sampleSummaryZh}</p>
-                      )}
-                      <p className="truncate text-ui-caption-sm text-ink-4">原声：“{item.sampleQuote}”</p>
+                      <span className="font-semibold text-ink hover:text-accent">{item.labelZh}</span>
+                      <span className="flex items-center gap-1.5 tabular-nums text-ink-2">
+                        <span>{item.count}/{item.denominator} ({item.pct}%)</span>
+                        <LowSampleBadge n={item.count} />
+                      </span>
                     </button>
+                    <DirectionBadges
+                      directions={item.directions}
+                      onSelect={(dir) =>
+                        onDrill({
+                          title: `Q1 缺点 · ${item.labelZh}（${dir.arrow} ${dir.labelZh}）`,
+                          issueKey: item.issueKey,
+                          tagType: "aspect",
+                        })
+                      }
+                    />
+                    <ModelChips
+                      models={item.models}
+                      onSelect={(chip) =>
+                        onDrill({
+                          title: `Q1 缺点 · ${item.labelZh} · ${chip.label}`,
+                          issueKey: item.issueKey,
+                          tagType: "aspect",
+                          brand: chip.brand,
+                          modelId: chip.isBrandOnly ? "__brand_only__" : (chip.modelId ?? undefined),
+                        })
+                      }
+                    />
+                    {item.sampleSummaryZh && (
+                      <p className="line-clamp-2 text-ui-caption-sm text-ink-2">要点：{item.sampleSummaryZh}</p>
+                    )}
+                    {item.sampleQuote && (
+                      <p className="truncate text-ui-caption-sm text-ink-4">原声：“{item.sampleQuote}”</p>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -112,12 +241,12 @@ export function VocQuestionsSection({
       </section>
 
       {/* Q2: 下代功能增删改需求榜 */}
-      <section data-voc-question="q2" className="card p-4">
+      <section id="voc-q2" data-voc-question="q2" className="voc-lg-card scroll-mt-24 p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-ui-body font-semibold text-ink">Q2. 下一代产品功能诉求（增加 / 删除 / 改进）</h2>
-            <p className="mt-0.5 text-ui-caption text-ink-3">
-              分母：全量已抽取样本 n = {data.q2NextGen.denominator}（区分已购用户 vs 购前潜客）
+            <h2 className="text-ui-body font-semibold text-ink">Q2. 下一代产品功能诉求（增加 / 改进 / 删除）</h2>
+            <p className="mt-0.5 text-ui-caption text-ink-3 tabular-nums">
+              分母：全量已抽取样本 n = {data.q2NextGen.denominator}（显式标出具体调整方向与涉及机型，点击机型胶囊直接看对应原评）
             </p>
           </div>
           <LowSampleBadge n={data.q2NextGen.denominator} />
@@ -130,16 +259,16 @@ export function VocQuestionsSection({
               { key: "remove", title: "希望删除", en: "Remove", items: data.q2NextGen.remove, color: "var(--voc-neg)" },
             ] as const
           ).map((col) => (
-            <div key={col.key} className="rounded-card border border-line bg-surface-2 p-3">
+            <div key={col.key} className="voc-lg-subpanel p-3">
               <h3 className="mb-2 text-ui-label font-semibold" style={{ color: col.color }}>
                 {col.title} <span className="font-normal text-ink-3">({col.en})</span>
               </h3>
               {col.items.length === 0 ? (
                 <p className="py-4 text-ui-caption text-ink-3">暂无此类诉求样本。</p>
               ) : (
-                <ul className="space-y-2 text-ui-caption">
+                <ul className="space-y-2.5 text-ui-caption">
                   {col.items.map((item) => (
-                    <li key={`${col.key}-${item.featureKey}`}>
+                    <li key={`${col.key}-${item.featureKey}`} className="voc-lg-topic-card space-y-1.5 p-2.5">
                       <button
                         type="button"
                         onClick={() =>
@@ -149,20 +278,46 @@ export function VocQuestionsSection({
                             tagType: "next_gen",
                           })
                         }
-                        className="flex w-full flex-col gap-1 rounded-control border border-line-soft bg-surface p-2 text-left hover:border-line-strong"
+                        className="flex w-full items-center justify-between gap-2 text-left"
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-medium text-ink">{item.featureZh}</span>
-                          <span className="shrink-0 tabular-nums text-ink-2">
-                            {item.count}/{item.denominator} ({item.pct}%)
-                          </span>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2 text-ui-caption-sm text-ink-3">
-                          <span>已购 {item.postPurchaseCount} · 购前 {item.prePurchaseCount}</span>
-                          <span>覆盖 {item.modelCount} 款机型</span>
-                          <LowSampleBadge n={item.count} />
-                        </div>
+                        <span className="font-semibold text-ink hover:text-accent">{item.featureZh}</span>
+                        <span className="shrink-0 tabular-nums text-ink-2">
+                          {item.count}/{item.denominator} ({item.pct}%)
+                        </span>
                       </button>
+
+                      <DirectionBadges
+                        directions={item.directions}
+                        onSelect={(dir) =>
+                          onDrill({
+                            title: `Q2 ${col.title} · ${item.featureZh}（${dir.arrow} ${dir.labelZh}）`,
+                            issueKey: item.featureKey,
+                            tagType: "next_gen",
+                          })
+                        }
+                      />
+
+                      <ModelChips
+                        models={item.models}
+                        onSelect={(chip) =>
+                          onDrill({
+                            title: `Q2 ${col.title} · ${item.featureZh} · ${chip.label}`,
+                            issueKey: item.featureKey,
+                            tagType: "next_gen",
+                            brand: chip.brand,
+                            modelId: chip.isBrandOnly ? "__brand_only__" : (chip.modelId ?? undefined),
+                          })
+                        }
+                      />
+
+                      {item.sampleSummaryZh && (
+                        <p className="line-clamp-2 text-ui-caption-sm text-ink-2">要点：{item.sampleSummaryZh}</p>
+                      )}
+
+                      <div className="flex flex-wrap items-center gap-2 pt-0.5 text-ui-caption-sm text-ink-3 tabular-nums">
+                        <span>已购 {item.postPurchaseCount} · 购前 {item.prePurchaseCount}</span>
+                        <LowSampleBadge n={item.count} />
+                      </div>
                     </li>
                   ))}
                 </ul>
@@ -173,11 +328,11 @@ export function VocQuestionsSection({
       </section>
 
       {/* Q3: 购前关注 vs 购后不满 */}
-      <section data-voc-question="q3" className="card p-4">
+      <section id="voc-q3" data-voc-question="q3" className="voc-lg-card scroll-mt-24 p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-ui-body font-semibold text-ink">Q3. 购前最关注 vs 购后最不满对照</h2>
-            <p className="mt-0.5 text-ui-caption text-ink-3">
+            <p className="mt-0.5 text-ui-caption text-ink-3 tabular-nums">
               购前样本 n = {data.q3Journey.preDenominator} · 购后样本 n = {data.q3Journey.postDenominator}
             </p>
           </div>
@@ -186,16 +341,16 @@ export function VocQuestionsSection({
           )}
         </div>
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <div className="rounded-card border border-line bg-surface-2 p-3">
+          <div className="voc-lg-subpanel p-3">
             <h3 className="mb-2 text-ui-label font-semibold text-ink">
               购前最关注 <span className="font-normal text-ink-3">(Pre-purchase · n={data.q3Journey.preDenominator})</span>
             </h3>
             {data.q3Journey.prePurchaseFocus.length === 0 ? (
               <p className="py-4 text-ui-caption text-ink-3">暂无购前阶段样本。</p>
             ) : (
-              <ul className="space-y-1.5 text-ui-caption">
+              <ul className="space-y-2 text-ui-caption">
                 {data.q3Journey.prePurchaseFocus.map((item) => (
-                  <li key={`pre-${item.issueKey}`}>
+                  <li key={`pre-${item.issueKey}`} className="voc-lg-topic-card space-y-1.5 p-2.5">
                     <button
                       type="button"
                       onClick={() =>
@@ -206,34 +361,58 @@ export function VocQuestionsSection({
                           journeyStage: "pre_purchase",
                         })
                       }
-                      className="flex w-full items-center justify-between gap-2 rounded-control border border-line-soft bg-surface px-2.5 py-2 text-left hover:border-line-strong"
+                      className="flex w-full items-center justify-between gap-2 text-left"
                     >
-                      <span className="flex items-center gap-1.5 font-medium text-ink">
+                      <span className="flex flex-wrap items-center gap-1.5 font-semibold text-ink hover:text-accent">
                         {item.labelZh}
                         {item.expectationGap && (
-                          <span className="rounded-mark bg-accent-soft px-1.5 py-0.5 text-ui-micro-8 text-accent-ink">预期落差</span>
+                          <span className="rounded-full bg-accent-soft px-2 py-0.5 text-ui-micro-8 font-medium text-accent-ink">预期落差</span>
                         )}
                       </span>
                       <span className="shrink-0 tabular-nums text-ink-2">
                         {item.count}/{item.denominator} ({item.pct}%)
                       </span>
                     </button>
+                    <DirectionBadges
+                      directions={item.directions}
+                      onSelect={(dir) =>
+                        onDrill({
+                          title: `Q3 购前关注 · ${item.labelZh}（${dir.arrow} ${dir.labelZh}）`,
+                          issueKey: item.issueKey,
+                          tagType: "aspect",
+                          journeyStage: "pre_purchase",
+                        })
+                      }
+                    />
+                    <ModelChips
+                      models={item.models}
+                      onSelect={(chip) =>
+                        onDrill({
+                          title: `Q3 购前关注 · ${item.labelZh} · ${chip.label}`,
+                          issueKey: item.issueKey,
+                          tagType: "aspect",
+                          journeyStage: "pre_purchase",
+                          brand: chip.brand,
+                          modelId: chip.isBrandOnly ? "__brand_only__" : (chip.modelId ?? undefined),
+                        })
+                      }
+                    />
                   </li>
                 ))}
               </ul>
             )}
           </div>
 
-          <div className="rounded-card border border-line bg-surface-2 p-3">
+          <div className="voc-lg-subpanel p-3">
             <h3 className="mb-2 text-ui-label font-semibold" style={{ color: "var(--voc-neg)" }}>
               购后最不满 <span className="font-normal text-ink-3">(Post-purchase · n={data.q3Journey.postDenominator})</span>
             </h3>
             {data.q3Journey.postPurchasePain.length === 0 ? (
               <p className="py-4 text-ui-caption text-ink-3">暂无购后负面样本。</p>
             ) : (
-              <ul className="space-y-1.5 text-ui-caption">
+              <ul className="space-y-2 text-ui-caption">
                 {data.q3Journey.postPurchasePain.map((item) => (
-                  <li key={`post-${item.issueKey}`}>
+                  <li key={`post-${item.issueKey}`} className="voc-lg-topic-card space-y-1.5 p-2.5">
                     <button
                       type="button"
                       onClick={() =>
@@ -244,18 +423,42 @@ export function VocQuestionsSection({
                           journeyStage: "post_purchase",
                         })
                       }
-                      className="flex w-full items-center justify-between gap-2 rounded-control border border-line-soft bg-surface px-2.5 py-2 text-left hover:border-line-strong"
+                      className="flex w-full items-center justify-between gap-2 text-left"
                     >
-                      <span className="flex items-center gap-1.5 font-medium text-ink">
+                      <span className="flex flex-wrap items-center gap-1.5 font-semibold text-ink hover:text-accent">
                         {item.labelZh}
                         {item.expectationGap && (
-                          <span className="rounded-mark bg-accent-soft px-1.5 py-0.5 text-ui-micro-8 text-accent-ink">预期落差</span>
+                          <span className="rounded-full bg-accent-soft px-2 py-0.5 text-ui-micro-8 font-medium text-accent-ink">预期落差</span>
                         )}
                       </span>
                       <span className="shrink-0 tabular-nums text-ink-2">
                         {item.count}/{item.denominator} ({item.pct}%)
                       </span>
                     </button>
+                    <DirectionBadges
+                      directions={item.directions}
+                      onSelect={(dir) =>
+                        onDrill({
+                          title: `Q3 购后不满 · ${item.labelZh}（${dir.arrow} ${dir.labelZh}）`,
+                          issueKey: item.issueKey,
+                          tagType: "aspect",
+                          journeyStage: "post_purchase",
+                        })
+                      }
+                    />
+                    <ModelChips
+                      models={item.models}
+                      onSelect={(chip) =>
+                        onDrill({
+                          title: `Q3 购后不满 · ${item.labelZh} · ${chip.label}`,
+                          issueKey: item.issueKey,
+                          tagType: "aspect",
+                          journeyStage: "post_purchase",
+                          brand: chip.brand,
+                          modelId: chip.isBrandOnly ? "__brand_only__" : (chip.modelId ?? undefined),
+                        })
+                      }
+                    />
                   </li>
                 ))}
               </ul>
@@ -265,11 +468,11 @@ export function VocQuestionsSection({
       </section>
 
       {/* Q4: 跨国跨平台复发雷达 */}
-      <section data-voc-question="q4" className="card p-4">
+      <section id="voc-q4" data-voc-question="q4" className="voc-lg-card scroll-mt-24 p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-ui-body font-semibold text-ink">Q4. 跨国跨平台复发问题雷达</h2>
-            <p className="mt-0.5 text-ui-caption text-ink-3">
+            <p className="mt-0.5 text-ui-caption text-ink-3 tabular-nums">
               判定口径：独立国家数 ≥ 2 且 独立平台数 ≥ 2 且 去重样本 ≥ {data.q4Recurrence.minSamples}（分母 n = {data.q4Recurrence.denominator}）
             </p>
           </div>
@@ -278,21 +481,21 @@ export function VocQuestionsSection({
         {data.q4Recurrence.items.length === 0 ? (
           <p className="py-4 text-ui-body-sm text-ink-3">当前周期内暂无同时满足 ≥2 国且 ≥2 平台阈值的复发负面问题。</p>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="voc-lg-subpanel overflow-x-auto">
             <table className="w-full text-left text-ui-caption">
-              <thead>
-                <tr className="border-b border-line text-ink-3">
-                  <th className="py-2 pr-3 font-semibold">复发问题</th>
-                  <th className="py-2 pr-3 font-semibold">样本数（分子/分母）</th>
-                  <th className="py-2 pr-3 font-semibold">覆盖国家</th>
-                  <th className="py-2 pr-3 font-semibold">覆盖平台</th>
-                  <th className="py-2 font-semibold">复发指数</th>
+              <thead className="voc-lg-table-head">
+                <tr className="text-ink-3">
+                  <th className="px-3 py-2.5 font-semibold">复发问题 · 调整方向与涉及机型</th>
+                  <th className="px-3 py-2.5 font-semibold">样本数（分子/分母）</th>
+                  <th className="px-3 py-2.5 font-semibold">覆盖国家</th>
+                  <th className="px-3 py-2.5 font-semibold">覆盖平台</th>
+                  <th className="px-3 py-2.5 font-semibold">复发指数</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line-soft">
                 {data.q4Recurrence.items.map((item) => (
                   <tr key={item.issueKey} className="hover:bg-surface-2">
-                    <td className="py-2 pr-3 font-medium text-ink">
+                    <td className="space-y-1.5 px-3 py-2.5 font-medium text-ink">
                       <button
                         type="button"
                         onClick={() =>
@@ -302,17 +505,39 @@ export function VocQuestionsSection({
                             tagType: "aspect",
                           })
                         }
-                        className="text-left text-accent underline underline-offset-2"
+                        className="text-left font-semibold text-accent underline underline-offset-2"
                       >
                         {item.labelZh}
                       </button>
+                      <DirectionBadges
+                        directions={item.directions}
+                        onSelect={(dir) =>
+                          onDrill({
+                            title: `Q4 跨国复发 · ${item.labelZh}（${dir.arrow} ${dir.labelZh}）`,
+                            issueKey: item.issueKey,
+                            tagType: "aspect",
+                          })
+                        }
+                      />
+                      <ModelChips
+                        models={item.models}
+                        onSelect={(chip) =>
+                          onDrill({
+                            title: `Q4 跨国复发 · ${item.labelZh} · ${chip.label}`,
+                            issueKey: item.issueKey,
+                            tagType: "aspect",
+                            brand: chip.brand,
+                            modelId: chip.isBrandOnly ? "__brand_only__" : (chip.modelId ?? undefined),
+                          })
+                        }
+                      />
                     </td>
-                    <td className="py-2 pr-3 tabular-nums text-ink-2">
+                    <td className="px-3 py-2.5 tabular-nums text-ink-2">
                       {item.count}/{item.denominator} ({item.pct}%) <LowSampleBadge n={item.count} />
                     </td>
-                    <td className="py-2 pr-3 text-ink-2">{item.countryCount} 国：{item.countries.join("、")}</td>
-                    <td className="py-2 pr-3 text-ink-2">{item.platformCount} 平台：{item.platforms.map(channelDisplayLabel).join("、")}</td>
-                    <td className="py-2 font-semibold tabular-nums" style={{ color: "var(--voc-neg)" }}>
+                    <td className="px-3 py-2.5 text-ink-2">{item.countryCount} 国：{item.countries.join("、")}</td>
+                    <td className="px-3 py-2.5 text-ink-2">{item.platformCount} 平台：{item.platforms.map(channelDisplayLabel).join("、")}</td>
+                    <td className="px-3 py-2.5 font-semibold tabular-nums" style={{ color: "var(--voc-neg)" }}>
                       {item.recurrenceIndex}
                     </td>
                   </tr>
@@ -324,7 +549,7 @@ export function VocQuestionsSection({
       </section>
 
       {/* Q6: 品牌 / 售后 / 系统更新 / 价格 / 产品质量五维评分卡 */}
-      <section data-voc-question="q6" className="card p-4">
+      <section id="voc-q6" data-voc-question="q6" className="voc-lg-card scroll-mt-24 p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-ui-body font-semibold text-ink">Q6. 品牌五维口碑评分卡（含品牌级评论）</h2>
@@ -345,7 +570,7 @@ export function VocQuestionsSection({
                   tagType: "brand_pillar",
                 })
               }
-              className="flex flex-col justify-between rounded-card border border-line bg-surface-2 p-3 text-left transition-colors hover:border-line-strong"
+              className="voc-lg-topic-card flex flex-col justify-between p-3 text-left"
             >
               <div>
                 <div className="flex items-center justify-between gap-1">
