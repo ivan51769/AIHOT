@@ -906,6 +906,8 @@
 /* L0 柔光环境底景 */
 .voc-lg-canvas {
   position: relative;
+  max-width: 100%;
+  overflow-x: clip;
   border-radius: 18px;
   padding: 4px;
   background-image:
@@ -932,6 +934,8 @@
 /* L2 业务玻璃面板与 KPI 折射卡 */
 .voc-lg-card {
   position: relative;
+  min-width: 0;
+  max-width: 100%;
   border-radius: 16px;
   border: 1px solid var(--voc-lg-border-outer);
   background: var(--voc-lg-card-bg);
