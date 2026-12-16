@@ -3,6 +3,7 @@ import { useLoaderData } from "react-router";
 import { adminPageGet, GRAY_HEADERS } from "../../../apps/web/app/lib/admin.server";
 import { withBasePath } from "../../../apps/web/app/lib/base-path";
 import { sourceUrl } from "../analysis";
+import { channelDisplayLabel, ingestModeLabel, pendingReasonLabel } from "./types";
 
 interface ImportOverview {
   csrf: string;
@@ -97,9 +98,11 @@ export default function VocAdminImportPage() {
     <div className="mx-auto max-w-5xl space-y-5 p-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-ui-heading-plus font-semibold text-ink">VoC 受限社媒补录与待核队列</h1>
+          <h1 className="text-ui-heading-plus font-semibold text-ink">
+            用户声音受限社媒补录与待核队列 <span className="font-normal text-ink-3">(VoC)</span>
+          </h1>
           <p className="mt-1 text-ui-caption text-ink-3">
-            支持 Facebook / Instagram / TikTok 标准 CSV 或从 Excel 复制的制表符表格（含历史手工表冷启动），上传后自动去重、归属并归入 Social media。
+            支持 Facebook / Instagram / TikTok 标准 CSV 或从 Excel 复制的制表符表格（含历史手工表冷启动），上传后自动去重、归属并归入社交媒体 (Social)。
           </p>
         </div>
         <a
@@ -204,7 +207,7 @@ export default function VocAdminImportPage() {
               {initial.batches.map((b) => (
                 <tr key={b.id}>
                   <td className="py-1.5 pr-3 font-mono text-ink-2">{b.id}</td>
-                  <td className="py-1.5 pr-3">{b.ingestMode}</td>
+                  <td className="py-1.5 pr-3">{ingestModeLabel(b.ingestMode)}</td>
                   <td className="py-1.5 pr-3">{b.fileName ?? b.sourceId ?? "—"}</td>
                   <td className="py-1.5 pr-3 tabular-nums">{b.insertedRows} / {b.dedupedRows} / {b.pendingRows}</td>
                   <td className="py-1.5 text-ink-3">{b.createdAt.slice(0, 19).replace("T", " ")}</td>
@@ -226,8 +229,8 @@ export default function VocAdminImportPage() {
               return (
                 <li key={p.id} className="py-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-mark bg-accent-soft px-1.5 py-0.5 font-semibold text-accent-ink">{p.reason}</span>
-                    <span className="text-ink-3">{p.platform} · {p.countryCode} · {p.publishedAt.slice(0, 10)}</span>
+                    <span className="rounded-mark bg-accent-soft px-1.5 py-0.5 font-semibold text-accent-ink">{pendingReasonLabel(p.reason)}</span>
+                    <span className="text-ink-3">{channelDisplayLabel(p.platform)} · {p.countryCode} · {p.publishedAt.slice(0, 10)}</span>
                     {safe && <a href={safe} target="_blank" rel="noreferrer" className="ml-auto text-accent underline">原链</a>}
                   </div>
                   <p className="mt-1 text-ink-2">{p.bodyOriginal}</p>

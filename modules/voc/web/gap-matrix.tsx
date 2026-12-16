@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import type { DrilldownFilter, VocBrand, VocQuestionsResponse } from "./types";
+import { priorityLabel, type DrilldownFilter, type VocBrand, type VocQuestionsResponse } from "./types";
 
 const COMPETITORS: Array<{ key: VocBrand; label: string }> = [
   { key: "blackview", label: "Blackview" },
@@ -91,13 +91,13 @@ export function CompetitorGapMatrix({
                 <tr key={row.topicKey} className="hover:bg-surface-2">
                   <td className="py-2 pr-3">
                     <span
-                      className="rounded-mark px-1.5 py-0.5 text-ui-micro-8 font-bold"
+                      className="inline-block whitespace-nowrap rounded-mark px-1.5 py-0.5 text-ui-micro-8 font-bold"
                       style={{
                         backgroundColor: "var(--bg-muted)",
                         color: row.priority === "P0" ? "var(--voc-neg)" : row.priority === "P1" ? "var(--voc-c1)" : "var(--ink-2)",
                       }}
                     >
-                      {row.priority}
+                      {priorityLabel(row.priority)}
                     </span>
                   </td>
                   <td className="py-2 pr-3 font-medium text-ink">
@@ -118,21 +118,21 @@ export function CompetitorGapMatrix({
                   <td className="py-2 pr-3 text-ink-3">
                     {row.gapType === "competitor_unmet_need" ? "未满足需求" : "竞品好评卖点"}
                   </td>
-                  {(["blackview", "oukitel", "doogee"] as const).map((b) => (
-                    <td key={b} className="py-2 pr-3 tabular-nums">
-                      {row.byCompetitor[b] > 0 ? (
+                  {COMPETITORS.map((comp) => (
+                    <td key={comp.key} className="py-2 pr-3 tabular-nums">
+                      {row.byCompetitor[comp.key as "blackview" | "oukitel" | "doogee"] > 0 ? (
                         <button
                           type="button"
                           onClick={() =>
                             onDrill({
-                              title: `Q5 ${b} · ${row.labelZh}`,
-                              brand: b,
+                              title: `Q5 ${comp.label} · ${row.labelZh}`,
+                              brand: comp.key,
                               issueKey: row.topicKey,
                             })
                           }
                           className="rounded-mark bg-accent-soft px-2 py-0.5 font-semibold text-accent-ink hover:opacity-80"
                         >
-                          {row.byCompetitor[b]}
+                          {row.byCompetitor[comp.key as "blackview" | "oukitel" | "doogee"]}
                         </button>
                       ) : (
                         <span className="text-ink-4">0</span>

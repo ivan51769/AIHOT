@@ -50,6 +50,7 @@ export interface Q1AspectItem {
   pct: number;
   lowSample: boolean;
   sampleQuote: string;
+  sampleSummaryZh?: string | null;
 }
 
 export interface Q2NextGenItem {
@@ -64,6 +65,7 @@ export interface Q2NextGenItem {
   modelCount: number;
   lowSample: boolean;
   sampleQuote: string;
+  sampleSummaryZh?: string | null;
 }
 
 export interface Q3JourneyItem {
@@ -308,6 +310,7 @@ export async function queryVocQuestions(db: Db, q: VocQuestionsQuery): Promise<V
       polarity: "positive" | "negative";
       cnt: number;
       sample_quotes: string[] | null;
+      sample_summaries_zh: string[] | null;
     }[]>`
       SELECT
         t.issue_key,
@@ -315,9 +318,11 @@ export async function queryVocQuestions(db: Db, q: VocQuestionsQuery): Promise<V
         MIN(t.label_zh) AS label_zh,
         t.polarity,
         COUNT(DISTINCT t.feedback_id)::int AS cnt,
-        array_agg(DISTINCT t.evidence_quote) AS sample_quotes
+        array_agg(DISTINCT t.evidence_quote) AS sample_quotes,
+        array_agg(DISTINCT a.summary_zh) FILTER (WHERE a.summary_zh IS NOT NULL AND length(trim(a.summary_zh)) > 0) AS sample_summaries_zh
       FROM voc_feedback_tags t
       JOIN voc_feedback_raw r ON r.id = t.feedback_id
+      LEFT JOIN voc_feedback_analysis a ON a.feedback_id = t.feedback_id
       WHERE t.tag_type = 'aspect'
         AND t.polarity IN ('positive', 'negative')
         AND r.attribution_level IN ('model_exact', 'brand_only')
@@ -554,6 +559,7 @@ export async function queryVocQuestions(db: Db, q: VocQuestionsQuery): Promise<V
       pct: pct(r.cnt, ownDenom),
       lowSample: ownDenom < 10 || r.cnt < 10,
       sampleQuote: selectRepresentativeQuote(r.sample_quotes ?? []),
+      sampleSummaryZh: (r.sample_summaries_zh ?? []).find((s) => s && s.trim().length > 0)?.trim() ?? null,
     }));
 
   const cons: Q1AspectItem[] = q1Rows
@@ -569,6 +575,7 @@ export async function queryVocQuestions(db: Db, q: VocQuestionsQuery): Promise<V
       pct: pct(r.cnt, ownDenom),
       lowSample: ownDenom < 10 || r.cnt < 10,
       sampleQuote: selectRepresentativeQuote(r.sample_quotes ?? []),
+      sampleSummaryZh: (r.sample_summaries_zh ?? []).find((s) => s && s.trim().length > 0)?.trim() ?? null,
     }));
 
   const mapQ2 = (action: "add" | "remove" | "improve"): Q2NextGenItem[] =>

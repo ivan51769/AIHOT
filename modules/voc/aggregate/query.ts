@@ -136,6 +136,7 @@ export interface VocEvidenceItem {
   attributionLevel: string;
   attributionBasis: string | null;
   attributionExcerpt: string | null;
+  contentOrigin?: string;
   evidenceQuotes: string[];
 }
 
@@ -549,6 +550,7 @@ export async function queryVocEvidence(db: Db, q: VocEvidenceQuery): Promise<Voc
       attribution_level: string;
       attribution_basis: string | null;
       attribution_excerpt: string | null;
+      content_origin: string;
       quotes: string[] | null;
     }[]>`
       SELECT
@@ -557,6 +559,7 @@ export async function queryVocEvidence(db: Db, q: VocEvidenceQuery): Promise<Voc
         a.title_zh, a.summary_zh, a.sentiment, a.sentiment_score, a.journey_stage,
         r.reach_value, r.reach_basis, r.canonical_url, r.attribution_level,
         r.attribution_basis, r.attribution_excerpt,
+        COALESCE(r.raw_meta_json->>'contentOrigin', 'ugc') AS content_origin,
         COALESCE(
           (SELECT array_agg(DISTINCT t.evidence_quote) FROM voc_feedback_tags t WHERE t.feedback_id = r.id),
           ARRAY[]::text[]
@@ -617,6 +620,7 @@ export async function queryVocEvidence(db: Db, q: VocEvidenceQuery): Promise<Voc
       attributionLevel: r.attribution_level,
       attributionBasis: r.attribution_basis,
       attributionExcerpt: r.attribution_excerpt,
+      contentOrigin: r.content_origin,
       evidenceQuotes: r.quotes ?? [],
     })),
   };

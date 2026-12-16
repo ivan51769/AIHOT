@@ -11,6 +11,15 @@ import {
   type Q5GapRow,
 } from "../aggregate/questions.ts";
 import { buildVocUrlSearch, parseVocUrlFilters } from "../web/url-filters.ts";
+import {
+  attributionLevelLabel,
+  channelDisplayLabel,
+  contentOriginLabel,
+  ingestModeLabel,
+  pendingReasonLabel,
+  priorityLabel,
+  sentimentLabel,
+} from "../web/types.ts";
 
 test("defect 1: Reddit and community/forum channels are strictly separated and both remain social", () => {
   const redditItems = parseRedditListing({
@@ -161,4 +170,42 @@ test("defect 3: /voc URL query filters parse and serialize cleanly without break
     "?sample=reddit&brand=ulefone",
   );
   assert.equal(keepSample, "?sample=reddit");
+});
+
+test("chinese-first display labels map standard channels and badges without breaking backend filter keys", () => {
+  assert.equal(channelDisplayLabel("YouTube"), "视频平台 (YouTube)");
+  assert.equal(channelDisplayLabel("News"), "科技媒体 (News)");
+  assert.equal(channelDisplayLabel("Reddit"), "社区论坛 (Reddit)");
+  assert.equal(channelDisplayLabel("Social media"), "社交媒体 (Social)");
+  assert.equal(channelDisplayLabel("Social"), "社交媒体 (Social)");
+  assert.equal(channelDisplayLabel("Blogs"), "科技博客 (Blogs)");
+  assert.equal(channelDisplayLabel("Web"), "公开网页 (Web)");
+  assert.equal(channelDisplayLabel("Videos"), "视频平台 (Videos)");
+  assert.equal(channelDisplayLabel("海外社区/论坛"), "海外社区/论坛");
+  // 大小写兼容与未知值透传
+  assert.equal(channelDisplayLabel("youtube"), "视频平台 (YouTube)");
+  assert.equal(channelDisplayLabel("GSMArena"), "GSMArena");
+
+  // 后端过滤键与 URL 查询参数保持 100% 兼容
+  assert.equal(normalizeChannelFilter("YouTube"), "YouTube");
+  assert.equal(normalizeChannelFilter("News"), "News");
+  assert.equal(normalizeChannelFilter("Reddit"), "Reddit");
+  assert.equal(normalizeChannelFilter("海外社区/论坛"), "海外社区/论坛");
+
+  // 优先级、情感、归属置信度、来源类型与后台导入标签
+  assert.equal(priorityLabel("P0"), "P0 核心差距");
+  assert.equal(priorityLabel("P1"), "P1 重点优化");
+  assert.equal(priorityLabel("P2"), "P2 常规关注");
+  assert.equal(sentimentLabel("positive", true), "正面 (Positive)");
+  assert.equal(sentimentLabel("negative", true), "负面 (Negative)");
+  assert.equal(sentimentLabel("neutral", true), "中性 (Neutral)");
+  assert.equal(sentimentLabel("mixed", true), "混合 (Mixed)");
+  assert.equal(attributionLevelLabel("model_exact"), "精确型号 (model_exact)");
+  assert.equal(attributionLevelLabel("brand_only"), "品牌归属 (brand_only)");
+  assert.equal(attributionLevelLabel("pending"), "待核 (pending)");
+  assert.equal(contentOriginLabel("ugc"), "用户原声 (UGC)");
+  assert.equal(contentOriginLabel("media_review"), "第三方媒体");
+  assert.equal(contentOriginLabel("brand_official"), "品牌官方");
+  assert.equal(ingestModeLabel("api"), "接口采集 (API)");
+  assert.equal(pendingReasonLabel("mixed_listing"), "混评疑似 (mixed_listing)");
 });

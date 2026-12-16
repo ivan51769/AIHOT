@@ -1,4 +1,4 @@
-import type { DrilldownFilter, VocQuestionsResponse } from "./types";
+import { channelDisplayLabel, type DrilldownFilter, type VocQuestionsResponse } from "./types";
 
 function LowSampleBadge({ n }: { n: number }) {
   if (n >= 10) return null;
@@ -33,7 +33,7 @@ export function VocQuestionsSection({
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <div className="rounded-card border border-line bg-surface-2 p-3">
             <h3 className="mb-2 text-ui-label font-semibold" style={{ color: "var(--voc-pos)" }}>
-              Top 优点（Positive）
+              高频优点 <span className="font-normal text-ink-3">(Positive)</span>
             </h3>
             {data.q1ProsCons.pros.length === 0 ? (
               <p className="py-4 text-ui-caption text-ink-3">暂无已抽取优点样本。</p>
@@ -59,6 +59,9 @@ export function VocQuestionsSection({
                           <LowSampleBadge n={item.count} />
                         </span>
                       </div>
+                      {item.sampleSummaryZh && (
+                        <p className="truncate text-ui-caption-sm text-ink-2">提炼：{item.sampleSummaryZh}</p>
+                      )}
                       <p className="truncate text-ui-caption-sm text-ink-4">原声：“{item.sampleQuote}”</p>
                     </button>
                   </li>
@@ -69,7 +72,7 @@ export function VocQuestionsSection({
 
           <div className="rounded-card border border-line bg-surface-2 p-3">
             <h3 className="mb-2 text-ui-label font-semibold" style={{ color: "var(--voc-neg)" }}>
-              Top 缺点（Negative）
+              高频缺点 <span className="font-normal text-ink-3">(Negative)</span>
             </h3>
             {data.q1ProsCons.cons.length === 0 ? (
               <p className="py-4 text-ui-caption text-ink-3">暂无已抽取缺点样本。</p>
@@ -95,6 +98,9 @@ export function VocQuestionsSection({
                           <LowSampleBadge n={item.count} />
                         </span>
                       </div>
+                      {item.sampleSummaryZh && (
+                        <p className="truncate text-ui-caption-sm text-ink-2">提炼：{item.sampleSummaryZh}</p>
+                      )}
                       <p className="truncate text-ui-caption-sm text-ink-4">原声：“{item.sampleQuote}”</p>
                     </button>
                   </li>
@@ -119,13 +125,15 @@ export function VocQuestionsSection({
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
           {(
             [
-              { key: "add", title: "希望增加（Add）", items: data.q2NextGen.add, color: "var(--voc-pos)" },
-              { key: "improve", title: "希望改进（Improve）", items: data.q2NextGen.improve, color: "var(--voc-c1)" },
-              { key: "remove", title: "希望删除（Remove）", items: data.q2NextGen.remove, color: "var(--voc-neg)" },
+              { key: "add", title: "希望增加", en: "Add", items: data.q2NextGen.add, color: "var(--voc-pos)" },
+              { key: "improve", title: "希望改进", en: "Improve", items: data.q2NextGen.improve, color: "var(--voc-c1)" },
+              { key: "remove", title: "希望删除", en: "Remove", items: data.q2NextGen.remove, color: "var(--voc-neg)" },
             ] as const
           ).map((col) => (
             <div key={col.key} className="rounded-card border border-line bg-surface-2 p-3">
-              <h3 className="mb-2 text-ui-label font-semibold" style={{ color: col.color }}>{col.title}</h3>
+              <h3 className="mb-2 text-ui-label font-semibold" style={{ color: col.color }}>
+                {col.title} <span className="font-normal text-ink-3">({col.en})</span>
+              </h3>
               {col.items.length === 0 ? (
                 <p className="py-4 text-ui-caption text-ink-3">暂无此类诉求样本。</p>
               ) : (
@@ -179,7 +187,9 @@ export function VocQuestionsSection({
         </div>
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <div className="rounded-card border border-line bg-surface-2 p-3">
-            <h3 className="mb-2 text-ui-label font-semibold text-ink">购前最关注（Pre-purchase, n={data.q3Journey.preDenominator}）</h3>
+            <h3 className="mb-2 text-ui-label font-semibold text-ink">
+              购前最关注 <span className="font-normal text-ink-3">(Pre-purchase · n={data.q3Journey.preDenominator})</span>
+            </h3>
             {data.q3Journey.prePurchaseFocus.length === 0 ? (
               <p className="py-4 text-ui-caption text-ink-3">暂无购前阶段样本。</p>
             ) : (
@@ -216,7 +226,7 @@ export function VocQuestionsSection({
 
           <div className="rounded-card border border-line bg-surface-2 p-3">
             <h3 className="mb-2 text-ui-label font-semibold" style={{ color: "var(--voc-neg)" }}>
-              购后最不满（Post-purchase Negative, n={data.q3Journey.postDenominator}）
+              购后最不满 <span className="font-normal text-ink-3">(Post-purchase · n={data.q3Journey.postDenominator})</span>
             </h3>
             {data.q3Journey.postPurchasePain.length === 0 ? (
               <p className="py-4 text-ui-caption text-ink-3">暂无购后负面样本。</p>
@@ -300,8 +310,8 @@ export function VocQuestionsSection({
                     <td className="py-2 pr-3 tabular-nums text-ink-2">
                       {item.count}/{item.denominator} ({item.pct}%) <LowSampleBadge n={item.count} />
                     </td>
-                    <td className="py-2 pr-3 text-ink-2">{item.countryCount} 国：{item.countries.join(", ")}</td>
-                    <td className="py-2 pr-3 text-ink-2">{item.platformCount} 平台：{item.platforms.join(", ")}</td>
+                    <td className="py-2 pr-3 text-ink-2">{item.countryCount} 国：{item.countries.join("、")}</td>
+                    <td className="py-2 pr-3 text-ink-2">{item.platformCount} 平台：{item.platforms.map(channelDisplayLabel).join("、")}</td>
                     <td className="py-2 font-semibold tabular-nums" style={{ color: "var(--voc-neg)" }}>
                       {item.recurrenceIndex}
                     </td>

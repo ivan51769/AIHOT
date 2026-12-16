@@ -1,9 +1,9 @@
-import { channelColor, formatCompactNumber, type DrilldownFilter, type VocGranularity, type VocOverviewResponse } from "./types";
+import { channelColor, channelDisplayLabel, formatCompactNumber, type DrilldownFilter, type VocGranularity, type VocOverviewResponse } from "./types";
 
-const GRANULARITY_LABELS: Array<{ key: VocGranularity; label: string }> = [
-  { key: "day", label: "Days" },
-  { key: "week", label: "Weeks" },
-  { key: "month", label: "Months" },
+const GRANULARITY_LABELS: Array<{ key: VocGranularity; label: string; fullTitle: string }> = [
+  { key: "day", label: "按日", fullTitle: "按日 (Days)" },
+  { key: "week", label: "按周", fullTitle: "按周 (Weeks)" },
+  { key: "month", label: "按月", fullTitle: "按月 (Months)" },
 ];
 
 function GranularitySwitch({
@@ -16,16 +16,17 @@ function GranularitySwitch({
   ariaLabel: string;
 }) {
   return (
-    <div role="group" aria-label={ariaLabel} className="inline-flex rounded-control border border-line bg-surface-2 p-0.5 text-ui-caption">
+    <div role="group" aria-label={ariaLabel} className="inline-flex shrink-0 rounded-control border border-line bg-surface-2 p-0.5 text-ui-caption">
       {GRANULARITY_LABELS.map((item) => {
         const active = value === item.key;
         return (
           <button
             key={item.key}
             type="button"
+            title={item.fullTitle}
             onClick={() => onChange(item.key)}
             className={
-              "rounded-mark px-2 py-1 font-medium transition-colors " +
+              "whitespace-nowrap rounded-mark px-2.5 py-1 font-medium transition-colors " +
               (active ? "bg-accent text-[var(--accent-contrast)]" : "text-ink-3 hover:text-ink")
             }
           >
@@ -83,12 +84,14 @@ export function MentionsReachChart({
     <section data-voc-chart="mentions-reach" className="card flex flex-col p-4">
       <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h2 className="text-ui-body font-semibold text-ink">1. Mentions &amp; Reach</h2>
+          <h2 className="text-ui-body font-semibold text-ink">
+            1. 声量与触达趋势 <span className="text-ui-caption font-normal text-ink-3">(Mentions &amp; Reach)</span>
+          </h2>
           <p className="mt-0.5 text-ui-caption text-ink-3">
             声量 n = {totalMentions} · 触达：{totalReach !== null ? formatCompactNumber(totalReach) : "不可得"}（点击时间点下钻原评）
           </p>
         </div>
-        <GranularitySwitch value={granularity} onChange={onGranularityChange} ariaLabel="Mentions & Reach 时间粒度" />
+        <GranularitySwitch value={granularity} onChange={onGranularityChange} ariaLabel="声量与触达趋势时间粒度" />
       </div>
 
       {data.length === 0 ? (
@@ -120,13 +123,13 @@ export function MentionsReachChart({
                   className="cursor-pointer"
                   onClick={() =>
                     onDrill({
-                      title: `Mentions & Reach · ${d.bucketDate}`,
+                      title: `声量与触达 · ${d.bucketDate}`,
                       bucketDate: d.bucketDate,
                       granularity,
                     })
                   }
                 >
-                  <title>{`${d.bucketDate} | Mentions: ${d.mentions} | Reach: ${d.reach !== null ? formatCompactNumber(d.reach) : "不可得"}`}</title>
+                  <title>{`${d.bucketDate} | 声量 (Mentions): ${d.mentions} | 触达 (Reach): ${d.reach !== null ? formatCompactNumber(d.reach) : "不可得"}`}</title>
                   <rect
                     x={cx - barW / 2}
                     y={padT + plotH - bh}
@@ -158,11 +161,11 @@ export function MentionsReachChart({
       <div className="mt-2 flex flex-wrap items-center gap-4 text-ui-caption text-ink-3">
         <span className="inline-flex items-center gap-1.5">
           <span className="inline-block h-2.5 w-2.5 rounded-mark" style={{ backgroundColor: "var(--voc-c1)" }} />
-          Mentions（左轴）
+          声量 (Mentions · 左轴)
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ backgroundColor: "var(--voc-c2)" }} />
-          Reach（右轴{hasReach ? " · 透明实测/互动推算" : " · 不可得"}）
+          触达 (Reach · 右轴{hasReach ? "，透明实测/互动推算" : "，不可得"})
         </span>
       </div>
     </section>
@@ -186,7 +189,9 @@ export function MentionsByCategoriesChart({
   return (
     <section data-voc-chart="mentions-by-categories" className="card flex flex-col p-4">
       <div className="mb-3">
-        <h2 className="text-ui-body font-semibold text-ink">2. Mentions by categories</h2>
+        <h2 className="text-ui-body font-semibold text-ink">
+          2. 渠道声量分布 <span className="text-ui-caption font-normal text-ink-3">(Mentions by categories)</span>
+        </h2>
         <p className="mt-0.5 text-ui-caption text-ink-3">按标准化渠道分布（样本 n = {total}，点击扇区或图例下钻）</p>
       </div>
 
@@ -194,13 +199,14 @@ export function MentionsByCategoriesChart({
         <p className="py-10 text-center text-ui-body-sm text-ink-3">暂无渠道声量样本。</p>
       ) : (
         <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-center">
-          <svg viewBox="0 0 180 180" className="h-44 w-44 shrink-0" role="img" aria-label="Mentions by categories 环形图">
+          <svg viewBox="0 0 180 180" className="h-44 w-44 shrink-0" role="img" aria-label="渠道声量分布环形图">
             <circle cx="90" cy="90" r={r} fill="none" stroke="var(--bg-muted)" strokeWidth={strokeW} />
             {data.map((d, idx) => {
               const frac = d.mentions / total;
               const segLen = frac * C;
               const offset = -acc * C;
               acc += frac;
+              const chLabel = channelDisplayLabel(d.channel);
               return (
                 <circle
                   key={d.channel}
@@ -214,14 +220,14 @@ export function MentionsByCategoriesChart({
                   strokeDashoffset={offset}
                   transform="rotate(-90 90 90)"
                   className="cursor-pointer transition-opacity hover:opacity-80"
-                  onClick={() => onDrill({ title: `渠道声量 · ${d.channel}`, channel: d.channel })}
+                  onClick={() => onDrill({ title: `渠道声量 · ${chLabel}`, channel: d.channel })}
                 >
-                  <title>{`${d.channel}: ${d.mentions} (${d.sharePct}%) | Reach: ${d.reach !== null ? formatCompactNumber(d.reach) : "不可得"}`}</title>
+                  <title>{`${chLabel}: ${d.mentions} (${d.sharePct}%) | 触达 (Reach): ${d.reach !== null ? formatCompactNumber(d.reach) : "不可得"}`}</title>
                 </circle>
               );
             })}
             <text x="90" y="86" textAnchor="middle" className="text-ui-heading-sm font-bold" fill="var(--ink)">
-              {total}
+              {total} 声量
             </text>
             <text x="90" y="104" textAnchor="middle" className="text-ui-caption-sm" fill="var(--ink-3)">
               Mentions
@@ -229,23 +235,26 @@ export function MentionsByCategoriesChart({
           </svg>
 
           <ul className="w-full min-w-0 flex-1 space-y-1.5 text-ui-caption">
-            {data.map((d, idx) => (
-              <li key={d.channel}>
-                <button
-                  type="button"
-                  onClick={() => onDrill({ title: `渠道声量 · ${d.channel}`, channel: d.channel })}
-                  className="flex w-full items-center justify-between gap-2 rounded-control px-2 py-1 text-left transition-colors hover:bg-surface-2"
-                >
-                  <span className="flex min-w-0 items-center gap-2">
-                    <span className="h-2.5 w-2.5 shrink-0 rounded-mark" style={{ backgroundColor: channelColor(idx) }} />
-                    <span className="truncate font-medium text-ink">{d.channel}</span>
-                  </span>
-                  <span className="shrink-0 tabular-nums text-ink-2">
-                    {d.mentions} ({d.sharePct}%)
-                  </span>
-                </button>
-              </li>
-            ))}
+            {data.map((d, idx) => {
+              const chLabel = channelDisplayLabel(d.channel);
+              return (
+                <li key={d.channel}>
+                  <button
+                    type="button"
+                    onClick={() => onDrill({ title: `渠道声量 · ${chLabel}`, channel: d.channel })}
+                    className="flex w-full items-center justify-between gap-2 rounded-control px-2 py-1 text-left transition-colors hover:bg-surface-2"
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="h-2.5 w-2.5 shrink-0 rounded-mark" style={{ backgroundColor: channelColor(idx) }} />
+                      <span className="truncate font-medium text-ink">{chLabel}</span>
+                    </span>
+                    <span className="shrink-0 tabular-nums text-ink-2">
+                      {d.mentions} ({d.sharePct}%)
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         </div>
       )}
@@ -288,10 +297,12 @@ export function SentimentTrendChart({
     <section data-voc-chart="sentiment-trend" className="card flex flex-col p-4">
       <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h2 className="text-ui-body font-semibold text-ink">3. Sentiment</h2>
+          <h2 className="text-ui-body font-semibold text-ink">
+            3. 情感趋势 <span className="text-ui-caption font-normal text-ink-3">(Sentiment)</span>
+          </h2>
           <p className="mt-0.5 text-ui-caption text-ink-3">正/负情感双线趋势（已抽取样本 n = {totalAnalyzed}，点击节点下钻）</p>
         </div>
-        <GranularitySwitch value={granularity} onChange={onGranularityChange} ariaLabel="Sentiment 时间粒度" />
+        <GranularitySwitch value={granularity} onChange={onGranularityChange} ariaLabel="情感趋势时间粒度" />
       </div>
 
       {data.length === 0 ? (
@@ -327,7 +338,7 @@ export function SentimentTrendChart({
                     className="cursor-pointer"
                     onClick={() => onDrill({ title: `正面声量 · ${d.bucketDate}`, bucketDate: d.bucketDate, granularity, sentiment: "positive" })}
                   >
-                    <title>{`${d.bucketDate} 正面: ${d.positive} (总已抽取 ${d.total})`}</title>
+                    <title>{`${d.bucketDate} 正面 (Positive): ${d.positive}（总已抽取 ${d.total}）`}</title>
                   </circle>
                   <circle
                     cx={cx}
@@ -339,7 +350,7 @@ export function SentimentTrendChart({
                     className="cursor-pointer"
                     onClick={() => onDrill({ title: `负面声量 · ${d.bucketDate}`, bucketDate: d.bucketDate, granularity, sentiment: "negative" })}
                   >
-                    <title>{`${d.bucketDate} 负面: ${d.negative} (总已抽取 ${d.total})`}</title>
+                    <title>{`${d.bucketDate} 负面 (Negative): ${d.negative}（总已抽取 ${d.total}）`}</title>
                   </circle>
                   {(i % labelStep === 0 || i === data.length - 1) && (
                     <text x={cx} y={H - 10} textAnchor="middle" className="text-ui-micro-7" fill="var(--ink-3)">
@@ -356,11 +367,11 @@ export function SentimentTrendChart({
       <div className="mt-2 flex flex-wrap items-center gap-4 text-ui-caption text-ink-3">
         <span className="inline-flex items-center gap-1.5">
           <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ backgroundColor: "var(--voc-pos)" }} />
-          Positive 正面
+          正面 (Positive)
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ backgroundColor: "var(--voc-neg)" }} />
-          Negative 负面
+          负面 (Negative)
         </span>
       </div>
     </section>
@@ -381,7 +392,9 @@ export function SentimentByCategoriesChart({
   return (
     <section data-voc-chart="sentiment-by-categories" className="card flex flex-col p-4">
       <div className="mb-3">
-        <h2 className="text-ui-body font-semibold text-ink">4. Sentiment by categories</h2>
+        <h2 className="text-ui-body font-semibold text-ink">
+          4. 分渠道情感构成 <span className="text-ui-caption font-normal text-ink-3">(Sentiment by categories)</span>
+        </h2>
         <p className="mt-0.5 text-ui-caption text-ink-3">分渠道正/中/负情感堆叠（已抽取 n = {total}，点击柱段下钻原评）</p>
       </div>
 
@@ -392,16 +405,17 @@ export function SentimentByCategoriesChart({
           {data.map((row) => {
             const widthPct = Math.max(6, Math.round((row.total / maxRow) * 100));
             const denom = Math.max(1, row.total);
+            const chLabel = channelDisplayLabel(row.channel);
             const segs: Array<{ key: "positive" | "neutral" | "negative" | "mixed"; label: string; count: number; color: string }> = [
-              { key: "positive", label: "正面", count: row.positive, color: "var(--voc-pos)" },
-              { key: "neutral", label: "中性", count: row.neutral, color: "var(--voc-neu)" },
-              { key: "mixed", label: "混合", count: row.mixed, color: "var(--voc-mix)" },
-              { key: "negative", label: "负面", count: row.negative, color: "var(--voc-neg)" },
+              { key: "positive", label: "正面 (Positive)", count: row.positive, color: "var(--voc-pos)" },
+              { key: "neutral", label: "中性 (Neutral)", count: row.neutral, color: "var(--voc-neu)" },
+              { key: "mixed", label: "混合 (Mixed)", count: row.mixed, color: "var(--voc-mix)" },
+              { key: "negative", label: "负面 (Negative)", count: row.negative, color: "var(--voc-neg)" },
             ];
             return (
               <div key={row.channel} className="space-y-1">
                 <div className="flex items-center justify-between gap-2 text-ui-caption">
-                  <span className="truncate font-medium text-ink">{row.channel}</span>
+                  <span className="truncate font-medium text-ink">{chLabel}</span>
                   <span className="shrink-0 tabular-nums text-ink-3">
                     n = {row.total}（正 {row.positive} / 中 {row.neutral} / 负 {row.negative}）
                   </span>
@@ -414,12 +428,12 @@ export function SentimentByCategoriesChart({
                         <button
                           key={s.key}
                           type="button"
-                          title={`${row.channel} · ${s.label}: ${s.count}/${row.total}`}
+                          title={`${chLabel} · ${s.label}: ${s.count}/${row.total}`}
                           style={{ width: `${(s.count / denom) * 100}%`, backgroundColor: s.color }}
                           className="h-full transition-opacity hover:opacity-80"
                           onClick={() =>
                             onDrill({
-                              title: `${row.channel} · ${s.label}原评`,
+                              title: `${chLabel} · ${s.label}原评`,
                               channel: row.channel,
                               sentiment: s.key,
                             })
@@ -435,10 +449,10 @@ export function SentimentByCategoriesChart({
       )}
 
       <div className="mt-3 flex flex-wrap items-center gap-3 text-ui-caption text-ink-3">
-        <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-mark" style={{ backgroundColor: "var(--voc-pos)" }} />正面</span>
-        <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-mark" style={{ backgroundColor: "var(--voc-neu)" }} />中性</span>
-        <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-mark" style={{ backgroundColor: "var(--voc-mix)" }} />混合</span>
-        <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-mark" style={{ backgroundColor: "var(--voc-neg)" }} />负面</span>
+        <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-mark" style={{ backgroundColor: "var(--voc-pos)" }} />正面 (Positive)</span>
+        <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-mark" style={{ backgroundColor: "var(--voc-neu)" }} />中性 (Neutral)</span>
+        <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-mark" style={{ backgroundColor: "var(--voc-mix)" }} />混合 (Mixed)</span>
+        <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-mark" style={{ backgroundColor: "var(--voc-neg)" }} />负面 (Negative)</span>
       </div>
     </section>
   );

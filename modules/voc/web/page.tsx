@@ -16,6 +16,7 @@ import { VocQuestionsSection } from "./questions-view";
 import { VocReportsSection } from "./reports-view";
 import type { StoredVocReport } from "../report/generator";
 import {
+  channelDisplayLabel,
   formatCompactNumber,
   type DrilldownFilter,
   type VocEvidenceResponse,
@@ -328,14 +329,14 @@ export default function VocPage() {
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 data-page-title className="text-ui-heading-plus font-semibold leading-tight text-ink">
-            全球用户声音监测（VoC）
+            全球用户声音监测 <span className="font-normal text-ink-3">(VoC)</span>
           </h1>
           <p className="mt-1 text-ui-caption text-ink-3">
-            覆盖 Ulefone · RugOne · Blackview · Oukitel · Doogee 五品牌；品牌自有官方动态不计入用户声音统计{m.officialNewsCount > 0 ? `（已隔离 ${m.officialNewsCount} 条品牌官方动态）` : ""}；6 问与差距矩阵仅统计用户生成内容（UGC）；Reddit：{m.redditConnected ? "已接入" : "未接入"} · YouTube：{m.youtubeConnected ? "已接入" : "未接入"}。
+            覆盖 Ulefone · RugOne · Blackview · Oukitel · Doogee 五品牌；品牌自有官方动态不计入用户声音统计{m.officialNewsCount > 0 ? `（已隔离 ${m.officialNewsCount} 条品牌官方动态）` : ""}；6 问与差距矩阵仅统计用户原声 (UGC)；社区论坛 (Reddit)：{m.redditConnected ? "已接入" : "未接入"} · 视频平台 (YouTube)：{m.youtubeConnected ? "已接入" : "未接入"}。
           </p>
         </div>
-        <Link to="/voc?sample=reddit" className="text-ui-label font-medium text-accent underline underline-offset-2">
-          查看 Reddit 归属验收样本
+        <Link to="/voc?sample=reddit" className="whitespace-nowrap text-ui-label font-medium text-accent underline underline-offset-2">
+          查看社区 (Reddit) 归属验收样本
         </Link>
       </header>
 
@@ -373,12 +374,12 @@ export default function VocPage() {
       {/* 顶部样本量与 Reach 透明汇总卡片 */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="card p-3">
-          <p className="text-ui-caption text-ink-3">已确认声量（Mentions）</p>
+          <p className="text-ui-caption text-ink-2">已确认声量 <span className="text-ink-4">(Mentions)</span></p>
           <p className="mt-1 text-ui-heading font-semibold tabular-nums text-ink">{m.totalMentions}</p>
           <p className="mt-0.5 text-ui-caption-sm text-ink-4">独立声音 n = {m.uniqueVoices}</p>
         </div>
         <div className="card p-3">
-          <p className="text-ui-caption text-ink-3">总触达（Reach）</p>
+          <p className="text-ui-caption text-ink-2">总触达 <span className="text-ink-4">(Reach)</span></p>
           <p className="mt-1 text-ui-heading font-semibold tabular-nums text-ink">
             {m.reachTotal !== null ? formatCompactNumber(m.reachTotal) : "不可得"}
           </p>
@@ -387,12 +388,12 @@ export default function VocPage() {
           </p>
         </div>
         <div className="card p-3">
-          <p className="text-ui-caption text-ink-3">已完成 6 问抽取</p>
+          <p className="text-ui-caption text-ink-2">已完成 6 问抽取</p>
           <p className="mt-1 text-ui-heading font-semibold tabular-nums text-ink">{m.analyzedCount}</p>
           <p className="mt-0.5 text-ui-caption-sm text-ink-4">原文证据子串强校验</p>
         </div>
         <div className="card p-3">
-          <p className="text-ui-caption text-ink-3">待核拦截队列（Pending）</p>
+          <p className="text-ui-caption text-ink-2">待核拦截队列 <span className="text-ink-4">(Pending)</span></p>
           <p className="mt-1 text-ui-heading font-semibold tabular-nums text-ink">{m.pendingCount}</p>
           <p className="mt-0.5 text-ui-caption-sm text-ink-4">混评/多候选/缺型号不入榜</p>
         </div>
@@ -467,7 +468,7 @@ export default function VocPage() {
         >
           <option value="">全部渠道</option>
           {overview.filters.channels.map((c) => (
-            <option key={c} value={c}>{c}</option>
+            <option key={c} value={c}>{channelDisplayLabel(c)}</option>
           ))}
         </select>
 

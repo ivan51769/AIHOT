@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { sourceUrl } from "../analysis";
 import type { StoredVocReport, VocReportPeriod } from "../report/generator";
+import { channelDisplayLabel, priorityLabel } from "./types";
 
 const PERIOD_TABS: Array<{ key: VocReportPeriod; label: string }> = [
-  { key: "daily", label: "VoC 日报 (08:00)" },
-  { key: "weekly", label: "VoC 周报 (周一 10:00)" },
-  { key: "monthly", label: "VoC 月报 (每月 1 日 10:30)" },
+  { key: "daily", label: "日报 (08:00)" },
+  { key: "weekly", label: "周报 (周一 10:00)" },
+  { key: "monthly", label: "月报 (每月 1 日 10:30)" },
 ];
 
 /** 站内日/周/月 VoC 报告样张与证据回溯面板 */
@@ -17,7 +18,9 @@ export function VocReportsSection({ reports }: { reports: readonly StoredVocRepo
     <section data-voc-reports className="card p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-ui-body font-semibold text-ink">VoC 自动日 / 周 / 月报</h2>
+          <h2 className="text-ui-body font-semibold text-ink">
+            用户声音自动日 / 周 / 月报 <span className="text-ui-caption font-normal text-ink-3">(VoC)</span>
+          </h2>
           <p className="mt-0.5 text-ui-caption text-ink-3">
             包含 6 问核心结论、异常差评预警、五品牌竞品动态与可点击原评链接（低样本周期自动克制措辞；飞书推送默认关闭）
           </p>
@@ -31,7 +34,7 @@ export function VocReportsSection({ reports }: { reports: readonly StoredVocRepo
               aria-selected={period === tab.key}
               onClick={() => setPeriod(tab.key)}
               className={
-                "rounded-mark px-2.5 py-1 font-medium transition-colors " +
+                "whitespace-nowrap rounded-mark px-2.5 py-1 font-medium transition-colors " +
                 (period === tab.key ? "bg-accent text-[var(--accent-contrast)]" : "text-ink-3 hover:text-ink")
               }
             >
@@ -86,7 +89,7 @@ export function VocReportsSection({ reports }: { reports: readonly StoredVocRepo
                 <ul className="space-y-1 text-ui-caption text-ink-2">
                   {current.payload.competitorHighlights.map((c, i) => (
                     <li key={i}>
-                      <strong>[{c.priority}]</strong> {c.topic}（提及 {c.competitorMentions} 次）
+                      <strong>[{priorityLabel(c.priority)}]</strong> {c.topic}（提及 {c.competitorMentions} 次）
                     </li>
                   ))}
                 </ul>
@@ -102,7 +105,7 @@ export function VocReportsSection({ reports }: { reports: readonly StoredVocRepo
                   const safe = sourceUrl(ev.sourceUrl);
                   return (
                     <li key={i} className="flex flex-wrap items-baseline gap-2">
-                      <span className="font-medium text-ink">{ev.brand} {ev.model} ({ev.platform})</span>
+                      <span className="font-medium text-ink">{ev.brand} {ev.model} ({channelDisplayLabel(ev.platform)})</span>
                       <span className="text-ink-3">{ev.summaryZh}</span>
                       {safe && (
                         <a href={safe} target="_blank" rel="noreferrer" className="text-accent underline underline-offset-2">
