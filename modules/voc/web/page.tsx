@@ -1,3 +1,4 @@
+import { scrollBehavior } from "../../../apps/web/app/lib/motion";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { data, Link, useLoaderData } from "react-router";
 import { apiGet } from "../../../apps/web/app/lib/api.server";
@@ -427,8 +428,7 @@ function Dashboard({ loaderData }: { loaderData: ReturnType<typeof useLoaderData
     };
   }, []);
   function scrollToSection(id: string) {
-    const behavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
-    document.getElementById(id)?.scrollIntoView({ behavior, block: "start" });
+    document.getElementById(id)?.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
   }
 
   const period = m.firstMetricDate && m.lastMetricDate

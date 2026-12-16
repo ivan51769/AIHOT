@@ -1,3 +1,4 @@
+import { beijingDate, beijingTime } from "@aihot/contracts/time";
 import { bucketRangeUtc } from "../period.ts";
 import type { VocBrand } from "../catalog.ts";
 import type { VocEvidenceResponse, VocGranularity, VocOverviewResponse } from "../aggregate/query.ts";
@@ -214,21 +215,7 @@ export function formatBucketFullDateZh(bucketDate: string, granularity: VocGranu
 export function formatShanghaiDateTime(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso.slice(0, 10);
-  try {
-    const parts = new Intl.DateTimeFormat("zh-CN", {
-      timeZone: "Asia/Shanghai",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-    }).formatToParts(d);
-    const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
-    return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")} (UTC+8)`;
-  } catch {
-    return iso.slice(0, 10);
-  }
+  return `${beijingDate(d)} ${beijingTime(d)} (UTC+8)`;
 }
 
 export interface PendingEvidence {
